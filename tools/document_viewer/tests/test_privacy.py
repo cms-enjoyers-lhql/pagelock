@@ -64,9 +64,10 @@ def example_pdf(*, text='Public example', metadata=None, hidden=None, action=Fal
     return output.getvalue()
 
 
-def allow_pdf(root, data, name='examples/demo.pdf'):
+def allow_pdf(root, data, name='examples/demo.pdf', features=None):
     path = root/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
     manifest = {'version': 1, 'files': {name: hashlib.sha256(data).hexdigest()}}
+    if features is not None: manifest['features'] = {name: features}
     (root/'public-assets.json').write_text(json.dumps(manifest))
     return path
 
@@ -184,6 +185,124 @@ class ApprovedPdfPrivacyTests(unittest.TestCase):
             self.assertEqual(report['ignored_files'], 2)
             report = privacy.audit(root, strict=True)
             self.assertEqual(sum(row['category']=='generated or Git state in release payload' for row in report['findings']), 2)
+
+
+class ActiveDemoAssetPrivacyTests(unittest.TestCase):
+    def test_javascript_requires_per_file_feature_and_exact_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); data = example_pdf(action=True)
+            path = allow_pdf(root, data)
+            self.assertTrue(any(row['category']=='PDF action or active content' for row in privacy.audit(root)['findings']))
+            allow_pdf(root, data, features=['pdf-javascript'])
+            self.assertEqual(privacy.audit(root)['findings'], [])
+            path.write_bytes(data+b'changed')
+            self.assertTrue(any(row['category']=='public asset digest mismatch' for row in privacy.audit(root)['findings']))
+
+    def test_feature_does_not_exempt_script_secrets_external_actions_or_api_calls(self):
+        from pypdf.generic import TextStringObject
+        from pypdf import PdfReader
+        secret = 'gh'+'p_'+'a'*24
+        for source in ("app.alert('"+secret+"')", "app.launchURL('https://example.org')"):
+            with self.subTest(source=source[:10]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory); writer = PdfWriter(clone_from=BytesIO(example_pdf()))
+                writer.add_js(source)
+                output = BytesIO(); writer.write(output)
+                allow_pdf(root, output.getvalue(), features=['pdf-javascript'])
+                report = privacy.audit(root)
+                expected = 'credential format' if secret in source else 'unsafe PDF JavaScript capability'
+                self.assertTrue(any(row['category']==expected for row in report['findings']), report)
+                self.assertNotIn(secret, str(report))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); writer = PdfWriter(clone_from=BytesIO(example_pdf(action=True)))
+            writer._root_object[NameObject('/OpenAction')] = writer._add_object(DictionaryObject({
+                NameObject('/S'): NameObject('/URI'), NameObject('/URI'): TextStringObject('https://example.org')}))
+            output = BytesIO(); writer.write(output)
+            allow_pdf(root, output.getvalue(), features=['pdf-javascript'])
+            self.assertTrue(any(row['category']=='PDF action or active content' for row in privacy.audit(root)['findings']))
+
+    def test_feature_scope_in_source_archive_and_wheel(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); data = example_pdf(action=True)
+            for name, prefix in (('source.zip', 'presenter/'), ('package.whl', 'document_viewer/')):
+                with self.subTest(name=name):
+                    archive = root/name
+                    with zipfile.ZipFile(archive, 'w') as bundle:
+                        bundle.writestr(prefix+'public-assets.json', json.dumps({'version': 1, 'files': {
+                            'examples/demo.pdf': hashlib.sha256(data).hexdigest()}, 'features': {'examples/demo.pdf': ['pdf-javascript']}}))
+                        bundle.writestr(prefix+'examples/demo.pdf', data)
+                    self.assertEqual(privacy.audit(archive)['findings'], [])
+                    # A second PDF with the same bytes does not inherit approval.
+                    with zipfile.ZipFile(archive, 'a') as bundle: bundle.writestr(prefix+'examples/other.pdf', data)
+                    self.assertTrue(any(row['category']=='local or runtime file' for row in privacy.audit(archive)['findings']))
+
+    def test_unknown_feature_and_feature_for_unapproved_path_fail_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); data = example_pdf(action=True)
+            allow_pdf(root, data, features=['all-active-content'])
+            self.assertTrue(any(row['category']=='invalid public asset manifest' for row in privacy.audit(root)['findings']))
+            allow_pdf(root, data)
+            manifest = json.loads((root/'public-assets.json').read_text())
+            manifest['features'] = {'examples/unknown.pdf': ['pdf-javascript']}
+            (root/'public-assets.json').write_text(json.dumps(manifest))
+            self.assertTrue(any(row['category']=='invalid public asset manifest' for row in privacy.audit(root)['findings']))
+
+    @staticmethod
+    def gif(comment=None):
+        from PIL import Image
+        frames = [Image.new('RGB', (32, 24), color) for color in ('red', 'blue', 'green', 'yellow')]
+        output = BytesIO()
+        frames[0].save(output, format='GIF', save_all=True, append_images=frames[1:], duration=120, loop=0, comment=comment)
+        for frame in frames: frame.close()
+        return output.getvalue()
+
+    def test_gif_exact_approval_all_frames_metadata_and_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); data = self.gif()
+            path = allow_pdf(root, data, name='examples/animation.gif')
+            self.assertEqual(privacy.audit(root)['findings'], [])
+            path.write_bytes(data+b'changed')
+            self.assertTrue(any(row['category']=='public asset digest mismatch' for row in privacy.audit(root)['findings']))
+            address = 'person'+'@'+'example.org'
+            allow_pdf(root, self.gif(address.encode()), name='examples/animation.gif')
+            report = privacy.audit(root)
+            self.assertTrue(any(row['category']=='email address' for row in report['findings']))
+            self.assertNotIn(address, str(report))
+
+    def test_gif_unapproved_files_limits_and_frame_buffer_inspection(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); data = self.gif()
+            (root/'unapproved.gif').write_bytes(data)
+            self.assertTrue(any(row['category']=='local or runtime file' for row in privacy.audit(root)['findings']))
+            (root/'unapproved.gif').unlink()
+            allow_pdf(root, data, name='examples/animation.gif')
+            with patch.object(privacy, 'MAX_GIF_FRAMES', 3):
+                self.assertTrue(any(row['category']=='unreadable or oversized approved GIF' for row in privacy.audit(root)['findings']))
+            with patch.object(privacy, 'MAX_GIF_TOTAL_PIXELS', 32*24*3):
+                self.assertTrue(any(row['category']=='unreadable or oversized approved GIF' for row in privacy.audit(root)['findings']))
+            from PIL import Image
+            original = Image.Image.tobytes
+            frame_calls = []
+            secret = ('gh'+'p_'+'a'*24).encode()
+            def pixels(frame, *args, **kwargs):
+                frame_calls.append(1)
+                return secret if len(frame_calls)==4 else original(frame, *args, **kwargs)
+            with patch.object(Image.Image, 'tobytes', pixels):
+                report = privacy.audit(root)
+            self.assertEqual(len(frame_calls), 4)
+            self.assertTrue(any(row['category']=='credential format' for row in report['findings']))
+
+    def test_gif_approval_is_scoped_in_archive_and_wheel(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); data = self.gif()
+            for name, prefix in (('source.zip', 'presenter/'), ('package.whl', 'document_viewer/')):
+                with self.subTest(name=name):
+                    archive = root/name
+                    with zipfile.ZipFile(archive, 'w') as bundle:
+                        bundle.writestr(prefix+'public-assets.json', json.dumps({'version': 1, 'files': {
+                            'examples/animation.gif': hashlib.sha256(data).hexdigest()}}))
+                        bundle.writestr(prefix+'examples/animation.gif', data)
+                    self.assertEqual(privacy.audit(archive)['findings'], [])
 
 
 if __name__ == '__main__':

@@ -1,8 +1,9 @@
 """Check publishable source trees and archives without exposing matched secrets.
 
-Public PDF examples require an exact path and SHA256 in public-assets.json.
-Approval permits inspection as a PDF; it never exempts metadata, text or streams
-from privacy checks or permits active content.
+Public PDF/GIF examples require an exact path and SHA256 in public-assets.json.
+Approval never exempts metadata, text, scripts, streams or decoded frames from
+privacy checks. PDF JavaScript additionally requires an explicit per-file feature
+approval; external actions and embedded attachments remain forbidden.
 """
 from __future__ import annotations
 
@@ -21,6 +22,9 @@ MAX_PDF_STREAM = 16 * 1024 * 1024
 MAX_PDF_DECODED = 32 * 1024 * 1024
 MAX_PDF_OBJECTS = 100000
 MAX_PDF_PAGES = 1000
+MAX_GIF_FRAMES = 64
+MAX_GIF_FRAME_PIXELS = 8 * 1024 * 1024
+MAX_GIF_TOTAL_PIXELS = 32 * 1024 * 1024
 IGNORED = {'.git', '.venv', 'venv', '__pycache__', 'node_modules', 'build'}
 PRIVATE_DIRS = {'private', 'local', '.cache', '.document-reader', 'logs', 'vendor', 'var'}
 PRIVATE_SUFFIXES = {'.log', '.err', '.pem', '.key', '.p12', '.pfx', '.root', '.pdf',
@@ -40,6 +44,13 @@ PDF_ACTIONS = {'/JavaScript', '/Launch', '/GoTo', '/GoToR', '/GoToE', '/URI', '/
 ACTIVE_KEYS = {'/JS', '/JavaScript', '/AA', '/OpenAction', '/RichMedia', '/RichMediaContent',
                '/RichMediaSettings', '/Movie', '/Sound', '/Rendition', '/XFA'}
 ATTACHMENT_KEYS = {'/EmbeddedFiles', '/EF', '/AF'}
+JAVASCRIPT_KEYS = {'/JS', '/JavaScript', '/AA', '/OpenAction'}
+JAVASCRIPT_EXTERNAL = re.compile(
+    r'\b(?:launchURL|submitForm|getURL|openDoc|execMenuItem|importDataObject|exportDataObject|'
+    r'importAnFDF|exportAsFDF|mailDoc|mailForm|saveAs|browseForDoc|trustedFunction|'
+    r'trustPropagatorFunction|readFileIntoStream|SOAP|Net|XMLHttpRequest|fetch|WebSocket|'
+    r'createDataObject|getDataObjectContents|eval|Function|constructor|__proto__)\b|'
+    r'(?i:\b(?:https?|file|ftp|data|javascript|mailto)\s*:)')
 
 
 def audit(path: Path, forbidden=(), strict=False):
@@ -82,23 +93,33 @@ def audit(path: Path, forbidden=(), strict=False):
                 if (not isinstance(value, dict) or type(value.get('version')) is not int or value['version'] != 1 or
                         not isinstance(value.get('files'), dict) or len(value['files']) > 32):
                     raise ValueError('invalid manifest')
+                features = value.get('features', {})
+                if not isinstance(features, dict) or set(features).difference(value['files']):
+                    raise ValueError('invalid asset features')
+                for relative, options in features.items():
+                    if (not isinstance(options, list) or not all(isinstance(item, str) for item in options) or
+                            len(options) != len(set(options)) or set(options).difference({'pdf-javascript'}) or
+                            (options and PurePosixPath(relative).suffix.lower() != '.pdf')):
+                        raise ValueError('invalid asset features')
                 parent = PurePosixPath(member).parent
                 for relative, expected in value['files'].items():
                     if not isinstance(relative, str) or not relative or '\\' in relative: raise ValueError('invalid asset path')
                     asset = PurePosixPath(relative)
-                    if asset.is_absolute() or '..' in asset.parts or str(asset) != relative or asset.suffix.lower() != '.pdf':
+                    if asset.is_absolute() or '..' in asset.parts or str(asset) != relative or asset.suffix.lower() not in {'.pdf', '.gif'}:
                         raise ValueError('invalid asset path')
                     if not isinstance(expected, str) or not SHA256.fullmatch(expected): raise ValueError('invalid asset digest')
                     key = str(parent / asset)
-                    if key in approved and approved[key] != expected:
+                    approval = {'sha256': expected, 'features': tuple(sorted(features.get(relative, [])))}
+                    if key in approved and approved[key] != approval:
                         conflicting.add(key); finding(label, 'conflicting public asset approval')
-                    else: approved[key] = expected
+                    else: approved[key] = approval
             except (OSError, ValueError, UnicodeError, RuntimeError):
                 finding(label, 'invalid public asset manifest')
         for key in conflicting: approved.pop(key, None)
         return approved
 
-    def inspect_pdf(label, data):
+    def inspect_pdf(label, data, features=()):
+        allow_javascript = 'pdf-javascript' in features
         try:
             from pypdf import PdfReader
             from pypdf.generic import (ArrayObject, DictionaryObject, IndirectObject,
@@ -155,7 +176,22 @@ def audit(path: Path, forbidden=(), strict=False):
                 if object_count > MAX_PDF_OBJECTS: raise ValueError('PDF object limit')
                 if isinstance(value, DictionaryObject):
                     keys = set(map(str, value.keys()))
-                    if keys.intersection(ACTIVE_KEYS): finding(label, 'PDF action or active content')
+                    forbidden_active_keys = ACTIVE_KEYS - JAVASCRIPT_KEYS if allow_javascript else ACTIVE_KEYS
+                    if keys.intersection(forbidden_active_keys): finding(label, 'PDF action or active content')
+                    if allow_javascript and '/JS' in value:
+                        script = value['/JS']
+                        if isinstance(script, StreamObject):
+                            script = script.get_data()
+                            if len(script) > MAX_PDF_STREAM: raise ValueError('JavaScript stream limit')
+                            source = script.decode('utf-16') if script.startswith((b'\xfe\xff', b'\xff\xfe')) else script.decode('utf-8', errors='replace')
+                        elif isinstance(script, bytes):
+                            source = script.decode('utf-16') if script.startswith((b'\xfe\xff', b'\xff\xfe')) else script.decode('utf-8', errors='replace')
+                        elif isinstance(script, str):
+                            source = str(script)
+                        else:
+                            raise ValueError('unreadable JavaScript')
+                        scan_text(label, source)
+                        if JAVASCRIPT_EXTERNAL.search(source): finding(label, 'unsafe PDF JavaScript capability')
                     if keys.intersection(ATTACHMENT_KEYS) or str(value.get('/Type', '')) == '/EmbeddedFile' or str(value.get('/Subtype', '')) == '/FileAttachment':
                         finding(label, 'PDF embedded file')
                     action = str(value.get('/S', ''))
@@ -163,7 +199,9 @@ def audit(path: Path, forbidden=(), strict=False):
                         # Navigation to a verified page in this PDF is inert.
                         # Remote destinations, URLs, scripts and chained unsafe
                         # actions are still rejected by the full object walk.
-                        if action != '/GoTo' or not internal_destination(value.get('/D')):
+                        safe_navigation = action == '/GoTo' and internal_destination(value.get('/D'))
+                        approved_javascript = allow_javascript and action == '/JavaScript' and '/JS' in value
+                        if not safe_navigation and not approved_javascript:
                             finding(label, 'PDF action or active content')
                     for key in value:
                         scan_text(label, str(key))
@@ -200,25 +238,65 @@ def audit(path: Path, forbidden=(), strict=False):
             # Never include parser messages or object contents in audit output.
             finding(label, 'unreadable or oversized approved PDF')
 
+    def inspect_gif(label, data):
+        try:
+            from PIL import Image
+        except ImportError:
+            finding(label, 'GIF audit dependency unavailable'); return
+        if not data.startswith((b'GIF87a', b'GIF89a')) or not data.endswith(b';'):
+            finding(label, 'unreadable approved GIF'); return
+        scan_bytes(label, data)
+        try:
+            def metadata(value, depth=0):
+                if depth > 16: raise ValueError('GIF metadata depth limit')
+                if isinstance(value, bytes): scan_bytes(label, value)
+                elif isinstance(value, str): scan_text(label, value)
+                elif isinstance(value, dict):
+                    for key, item in value.items(): metadata(key, depth + 1); metadata(item, depth + 1)
+                elif isinstance(value, (list, tuple)):
+                    for item in value: metadata(item, depth + 1)
+
+            total_pixels = 0
+            with Image.open(BytesIO(data)) as image:
+                if image.format != 'GIF': raise ValueError('wrong image format')
+                metadata(image.info)
+                for number in range(MAX_GIF_FRAMES + 1):
+                    try: image.seek(number)
+                    except EOFError:
+                        if number == 0: raise ValueError('empty GIF')
+                        break
+                    if number >= MAX_GIF_FRAMES: raise ValueError('GIF frame limit')
+                    width, height = image.size
+                    pixels = width * height
+                    total_pixels += pixels
+                    if pixels < 1 or pixels > MAX_GIF_FRAME_PIXELS or total_pixels > MAX_GIF_TOTAL_PIXELS:
+                        raise ValueError('GIF decoded pixel limit')
+                    metadata(image.info)
+                    with image.convert('RGBA') as frame:
+                        scan_bytes(label, frame.tobytes())
+        except Exception:
+            finding(label, 'unreadable or oversized approved GIF')
+
     def inspect(label, data, depth=0, approval=None):
         nonlocal checked
         checked += 1
         parts = PurePosixPath(label.replace('!', '/')).parts
         name = parts[-1] if parts else label
         suffix = PurePosixPath(name).suffix.lower()
-        approved_pdf = suffix == '.pdf' and approval is not None
+        approved_asset = suffix in {'.pdf', '.gif'} and approval is not None
         if (any(part in PRIVATE_DIRS for part in parts) or name.startswith('.env') or
                 name in {'documents.json', 'documents.local.json'} or name.endswith('.local.json') or
-                (suffix in PRIVATE_SUFFIXES and not approved_pdf)):
+                (suffix in PRIVATE_SUFFIXES and not approved_asset)):
             finding(label, 'local or runtime file')
         scan_text(label, label)
         if len(data) > MAX_FILE:
             finding(label, 'file exceeds audit limit'); return
-        if suffix == '.pdf':
-            if not approved_pdf: return
-            if hashlib.sha256(data).hexdigest() != approval:
+        if suffix in {'.pdf', '.gif'}:
+            if not approved_asset: return
+            if hashlib.sha256(data).hexdigest() != approval['sha256']:
                 finding(label, 'public asset digest mismatch'); return
-            inspect_pdf(label, data)
+            if suffix == '.pdf': inspect_pdf(label, data, approval['features'])
+            else: inspect_gif(label, data)
             return
         if data.startswith(b'PK\x03\x04') or name.endswith(('.zip', '.whl')):
             if depth >= 2:

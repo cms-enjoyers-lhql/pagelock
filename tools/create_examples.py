@@ -6,14 +6,20 @@ ReportLab is a development dependency, not a requirement for using the PDFs.
 from __future__ import annotations
 
 import argparse
+from io import BytesIO
 from pathlib import Path
 
 try:
     from reportlab.lib.colors import HexColor
     from reportlab.lib.utils import simpleSplit
     from reportlab.pdfgen.canvas import Canvas
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import (ArrayObject, BooleanObject, DecodedStreamObject,
+                               DictionaryObject, FloatObject, NameObject,
+                               NumberObject, TextStringObject)
+    from PIL import Image, ImageDraw
 except ImportError as error:
-    raise SystemExit("Install the example builder dependency: pip install reportlab==4.4.9") from error
+    raise SystemExit("Install example builder dependencies: pip install reportlab==4.4.9 pypdf==6.21.4 Pillow") from error
 
 
 INK = HexColor("#17344B")
@@ -27,10 +33,47 @@ PALE_TEAL = HexColor("#DCEEE8")
 PALE_CORAL = HexColor("#F9E1D9")
 SLIDE = (960, 540)
 PORTRAIT = (595.2756, 841.8898)
+FRAME_SIZE = (434, 201)
+FRAME_RECT = (456, 215, 890, 416)
+FRAME_X = (58, 164, 270, 376)
+ANIMATION_SCRIPT = """var plFrame = 0;
+var plTimer = null;
+function plShow(frame) {
+  plFrame = (frame + 4) % 4;
+  for (var index = 0; index < 4; index++) {
+    getField("0." + index).display = index === plFrame ? display.visible : display.hidden;
+  }
+}
+function plStop() {
+  if (plTimer !== null) {
+    app.clearInterval(plTimer);
+    plTimer = null;
+  }
+}
+function plAdvance() { plShow(plFrame + 1); }
+function plPlayPause() {
+  if (plTimer === null) {
+    plTimer = app.setInterval("plAdvance();", 500);
+  } else {
+    plStop();
+  }
+}
+function plStep(direction) { plStop(); plShow(plFrame + direction); }
+function plEnd(frame) { plStop(); plShow(frame); }
+plShow(0);
+"""
+CONTROL_ACTIONS = {
+    "0.EndLeft": "plEnd(0);",
+    "0.StepLeft": "plStep(-1);",
+    "0.PlayPauseRight": "plPlayPause();",
+    "0.StepRight": "plStep(1);",
+    "0.EndRight": "plEnd(3);",
+}
 
 
 def canvas_for(path: Path, size: tuple[float, float], subject: str) -> Canvas:
-    document = Canvas(str(path), pagesize=size, invariant=1, pageCompression=1,
+    target = str(path) if isinstance(path, (Path, str)) else path
+    document = Canvas(target, pagesize=size, invariant=1, pageCompression=1,
                       pdfVersion=(1, 4), initialFontName="Helvetica")
     document.setTitle("Presenter")
     document.setAuthor("Presenter")
@@ -95,22 +138,23 @@ def lock_icon(document, x, y, size=26, closed=True, color=TEAL):
 def slide_base(document, number, section):
     document.setFillColor(PAPER)
     document.rect(0, 0, *SLIDE, fill=1, stroke=0)
-    label(document, "PRESENTER", 52, 493, color=INK)
+    label(document, "PAGELOCK", 52, 493, color=INK)
     text(document, section, 780, 493, size=10, color=MUTED)
     document.setStrokeColor(LINE)
     document.line(52, 49, 908, 49)
     text(document, "A small space to try the reader", 52, 29, size=10, color=MUTED)
     document.setFont("Helvetica", 10)
-    document.drawRightString(908, 29, f"{number} / 3")
+    document.drawRightString(908, 29, f"{number} / 4")
 
 
 def make_slides(path):
-    document = canvas_for(path, SLIDE, "A demonstration of laser, slide mode and page locks")
+    base = BytesIO()
+    document = canvas_for(base, SLIDE, "A demonstration of laser, slide mode, page locks and four-frame animation")
     slide_base(document, 1, "01  LASER")
     label(document, "EXPLAIN AS YOU GO", 52, 434)
     text(document, "Make a point.", 52, 371, 43, "Helvetica-Bold")
     text(document, "Leave no trace.", 52, 320, 43, "Helvetica-Bold")
-    paragraph(document, "Turn on Laser, then point or sketch over the page. Your marks fade when you stop drawing.",
+    paragraph(document, "Select Laser once, then point or sketch on the page. Your marks fade when you stop drawing.",
               52, 271, 395, size=17)
     round_box(document, 510, 167, 398, 268)
     for x, y, caption in [(570, 252, "Point"), (706, 333, "Sketch"), (840, 252, "Explain")]:
@@ -130,10 +174,13 @@ def make_slides(path):
         path_line.curveTo(766, 356, 819, 367, 859, 298)
         document.drawPath(path_line)
     for x, heading, body in [(52, "Tap for a dot", "A brief click makes a point."),
-                              (341, "Draw a stroke", "Keep drawing to retain the sketch."),
-                              (630, "Try a rectangle", "Double-click, hold and drag.")]:
+                              (341, "Draw a stroke", "Keep drawing to retain the sketch.")]:
         text(document, heading, x, 114, 15, "Helvetica-Bold")
         text(document, body, x, 91, 11, color=MUTED)
+    text(document, "Try a rectangle", 630, 114, 15, "Helvetica-Bold")
+    text(document, "Double-click ON THE PAGE.", 630, 97, 11, "Helvetica-Bold", MUTED)
+    text(document, "HOLD the second press and drag.", 630, 81, 11, color=MUTED)
+    text(document, "Do not double-click the Laser button.", 630, 65, 10, color=MUTED)
     document.showPage()
 
     slide_base(document, 2, "02  PRESENT")
@@ -165,8 +212,8 @@ def make_slides(path):
     label(document, "KEEP THE REVIEW DECISION", 52, 434)
     text(document, "Mark a page", 52, 371, 43, "Helvetica-Bold")
     text(document, "as approved.", 52, 320, 43, "Helvetica-Bold")
-    paragraph(document, "Use the lock in the page corner to record a review decision. Unlock the page before changing its content.",
-              52, 268, 385, size=17)
+    paragraph(document, "Use the upper-right lock on this page. A closed lock marks an approved page: agents must not edit it. Click again to unlock before making changes.",
+              52, 268, 385, size=16)
     round_box(document, 556, 153, 292, 282, fill=WHITE, stroke=LINE)
     label(document, "A REVIEWED PAGE", 582, 395)
     lock_icon(document, 796, 386, size=27)
@@ -177,11 +224,157 @@ def make_slides(path):
     round_box(document, 582, 180, 122, 34, fill=PALE_TEAL, radius=17)
     lock_icon(document, 596, 187, size=18)
     text(document, "Locked", 623, 192, 12, "Helvetica-Bold", TEAL)
-    text(document, "Decisions stay in the reader; the original PDF stays unchanged.",
+    text(document, "Decisions persist outside the PDF; the source file stays unchanged.",
          52, 115, 13, color=MUTED)
     text(document, "Page controls are hidden in Present mode.", 52, 91, 13, color=MUTED)
     document.showPage()
+    slide_base(document, 4, "04  ANIMATION")
+    label(document, "FOUR FRAMES, ONE SIMPLE LOOP", 52, 434)
+    text(document, "See the next", 52, 371, 40, "Helvetica-Bold")
+    text(document, "position.", 52, 321, 40, "Helvetica-Bold")
+    paragraph(document, "Click Play / Pause to run or stop. Use Back and Next to step through four positions.",
+              52, 270, 340, size=17)
+    round_box(document, 438, 197, 470, 236, fill=WHITE, stroke=LINE)
+    text(document, "The GIF source shows the same four positions.", 52, 132, 13, color=MUTED)
+    text(document, "Here the controls animate native PDF frames, not an attached GIF.", 52, 108, 13, color=MUTED)
+    text(document, "This bundled demo uses local PDF scripting; no external files are loaded.", 52, 84, 11, color=MUTED)
+    document.showPage()
     document.save()
+    add_animation(base.getvalue(), path)
+
+
+def draw_animation_frame(document, index):
+    width, height = FRAME_SIZE
+    document.setFillColor(WHITE)
+    document.rect(0, 0, width, height, fill=1, stroke=0)
+    label(document, "FOUR POSITIONS", 20, height-28)
+    document.setStrokeColor(LINE)
+    document.setLineWidth(3)
+    document.line(FRAME_X[0], 102, FRAME_X[-1], 102)
+    for position, x in enumerate(FRAME_X):
+        document.setFillColor(LINE)
+        document.circle(x, 102, 6, fill=1, stroke=0)
+        text(document, str(position+1), x-3, 60, 12, color=MUTED)
+    document.setFillColor(PALE_CORAL)
+    document.circle(FRAME_X[index], 102, 26, fill=1, stroke=0)
+    document.setFillColor(CORAL)
+    document.circle(FRAME_X[index], 102, 17, fill=1, stroke=0)
+    text(document, f"Frame {index+1} / 4", 20, 20, 11, "Helvetica-Bold", TEAL)
+
+
+def appearance(writer, size, draw):
+    """Use ReportLab's own vector output as one native widget appearance."""
+    buffer = BytesIO()
+    document = canvas_for(buffer, size, "Native PDF widget appearance")
+    draw(document)
+    document.showPage()
+    document.save()
+    reader = PdfReader(BytesIO(buffer.getvalue()))
+    page = reader.pages[0]
+    form = DecodedStreamObject()
+    form.set_data(page.get_contents().get_data())
+    form.update({NameObject("/Type"): NameObject("/XObject"),
+                 NameObject("/Subtype"): NameObject("/Form"),
+                 NameObject("/BBox"): ArrayObject([FloatObject(0), FloatObject(0),
+                                                    FloatObject(size[0]), FloatObject(size[1])]),
+                 NameObject("/Resources"): page["/Resources"].clone(writer)})
+    reference = writer._add_object(form.flate_encode())
+    reader.close()
+    return reference
+
+
+def add_animation(base_pdf, path):
+    """Add reviewed local JavaScript and native AcroForm buttons, without TeX.
+
+    Fixed names avoid PdfWriter.add_js(), whose random name-tree UUID would
+    otherwise make rebuilds differ. No user-controlled expressions are evaluated.
+    """
+    source = PdfReader(BytesIO(base_pdf))
+    writer = PdfWriter()
+    writer.clone_document_from_reader(source)
+    writer.add_metadata(dict(source.metadata))
+    page = writer.pages[3]
+    fields = ArrayObject()
+    page[NameObject("/Annots")] = ArrayObject()
+
+    def action(code):
+        return writer._add_object(DictionaryObject({NameObject("/S"): NameObject("/JavaScript"),
+                                                   NameObject("/JS"): TextStringObject(code)}))
+
+    def widget(name, caption, rect, form, hidden=False, code=None):
+        field = DictionaryObject({
+            NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Widget"),
+            NameObject("/FT"): NameObject("/Btn"), NameObject("/Ff"): NumberObject(65536),
+            NameObject("/F"): NumberObject(6 if hidden else 4),
+            NameObject("/T"): TextStringObject(name), NameObject("/TU"): TextStringObject(caption),
+            NameObject("/Rect"): ArrayObject([FloatObject(value) for value in rect]),
+            NameObject("/AP"): DictionaryObject({NameObject("/N"): form}),
+            NameObject("/MK"): DictionaryObject({NameObject("/CA"): TextStringObject(caption)}),
+            NameObject("/BS"): DictionaryObject({NameObject("/W"): NumberObject(0)}),
+            NameObject("/P"): page.indirect_reference,
+        })
+        if code:
+            # One Mouse Up action, rather than duplicate Mouse Up + click actions.
+            field[NameObject("/AA")] = DictionaryObject({NameObject("/U"): action(code)})
+        reference = writer._add_object(field)
+        fields.append(reference)
+        page["/Annots"].append(reference)
+
+    empty = appearance(writer, FRAME_SIZE, lambda document: None)
+    widget("anm0", "Four-frame animation", FRAME_RECT, empty, hidden=True)
+    for index in range(4):
+        form = appearance(writer, FRAME_SIZE, lambda document, index=index: draw_animation_frame(document, index))
+        widget(f"0.{index}", f"Animation frame {index+1}", FRAME_RECT, form, hidden=index!=0)
+    controls = [(456, 70, "First", "0.EndLeft"), (534, 70, "Back", "0.StepLeft"),
+                (612, 122, "Play / Pause", "0.PlayPauseRight"),
+                (742, 70, "Next", "0.StepRight"), (820, 70, "Last", "0.EndRight")]
+    for x, width, caption, name in controls:
+        def draw(document, width=width, caption=caption):
+            round_box(document, 0, 0, width, 31, fill=PALE_TEAL, radius=8)
+            document.setFillColor(TEAL)
+            document.setFont("Helvetica-Bold", 11)
+            document.drawCentredString(width/2, 11, caption)
+        form = appearance(writer, (width, 31), draw)
+        widget(name, caption, (x, 151, x+width, 182), form, code=CONTROL_ACTIONS[name])
+    font = writer._add_object(DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"), NameObject("/BaseFont"): NameObject("/Helvetica"),
+        NameObject("/Encoding"): NameObject("/WinAnsiEncoding")}))
+    writer.root_object[NameObject("/AcroForm")] = writer._add_object(DictionaryObject({
+        NameObject("/Fields"): fields, NameObject("/NeedAppearances"): BooleanObject(False),
+        NameObject("/DA"): TextStringObject("/Helv 0 Tf 0 g"),
+        NameObject("/DR"): DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/Helv"): font})})}))
+    writer.root_object[NameObject("/Names")] = DictionaryObject({NameObject("/JavaScript"): DictionaryObject({
+        NameObject("/Names"): ArrayObject([TextStringObject("PageLockDemo"), action(ANIMATION_SCRIPT)])})})
+    page[NameObject("/AA")] = DictionaryObject({NameObject("/O"): action("plShow(plFrame);"),
+                                               NameObject("/C"): action("plStop();")})
+    with Path(path).open("wb") as stream:
+        writer.write(stream)
+    writer.close()
+    source.close()
+
+
+def make_gif(path):
+    """Original four-frame source: the same positions, not a PDF attachment."""
+    colors = ["#FFFFFF", "#17344B", "#007F75", "#E97867", "#DAE3E1", "#F4F6F4", "#F9E1D9"]
+    palette = [int(color[start:start+2], 16) for color in colors for start in (1, 3, 5)]
+    palette += [0]*(768-len(palette))
+    frames = []
+    for index in range(4):
+        image = Image.new("P", FRAME_SIZE, 0)
+        image.putpalette(palette)
+        draw = ImageDraw.Draw(image)
+        draw.line((FRAME_X[0], 99, FRAME_X[-1], 99), fill=4, width=3)
+        for position, x in enumerate(FRAME_X):
+            draw.ellipse((x-6, 93, x+6, 105), fill=4)
+            draw.text((x-3, 136), str(position+1), fill=1)
+        x = FRAME_X[index]
+        draw.ellipse((x-26, 73, x+26, 125), fill=6)
+        draw.ellipse((x-17, 82, x+17, 116), fill=3)
+        frames.append(image)
+    frames[0].save(path, format="GIF", save_all=True, append_images=frames[1:],
+                   duration=500, loop=0, disposal=2, optimize=False)
+    for frame in frames:
+        frame.close()
 
 
 def document_base(document, number, section):
@@ -262,7 +455,8 @@ def main(argv=None):
     options.output.mkdir(parents=True, exist_ok=True)
     make_slides(options.output/"demo-slides.pdf")
     make_document(options.output/"sample-document.pdf")
-    print("Built demo-slides.pdf (3 pages) and sample-document.pdf (2 pages)")
+    make_gif(options.output/"demo-animation.gif")
+    print("Built demo-slides.pdf (4 pages), sample-document.pdf (2 pages) and demo-animation.gif (4 frames)")
 
 
 if __name__ == "__main__":

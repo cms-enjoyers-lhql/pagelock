@@ -24,10 +24,22 @@ class StandaloneTests(unittest.TestCase):
                 self.assertEqual(document.kind, 'pdf')
                 self.assertTrue(document.absolute_path.is_file())
                 self.assertTrue(document.absolute_path.read_bytes().startswith(b'%PDF-'))
-                self.assertFalse(document.pdf_scripting)
+                self.assertEqual(document.pdf_scripting, document.id == 'demo-slides')
             before = catalog.read_bytes()
             self.assertEqual(cli.initialize(catalog)[1], root)
             self.assertEqual(catalog.read_bytes(), before)
+
+    def test_existing_demo_scripting_opt_out_is_not_changed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'documents.json'
+            cli.initialize(path)
+            value = json.loads(path.read_text())
+            value['documents'][0]['pdf_scripting'] = False
+            path.write_text(json.dumps(value))
+            before = path.read_bytes()
+            catalog, root = cli.initialize(path)
+            self.assertFalse(cli.Catalog(catalog, root).document('demo-slides').pdf_scripting)
+            self.assertEqual(path.read_bytes(), before)
 
     def test_initialization_does_not_repopulate_a_deliberately_empty_catalog(self):
         with tempfile.TemporaryDirectory() as directory:

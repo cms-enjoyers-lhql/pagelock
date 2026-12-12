@@ -4,8 +4,12 @@ This repository contains the standalone local PDF reader and synthetic examples.
 Keep all source, documentation, examples and commit metadata neutral. Never add
 personal document catalogs, imported PDFs, review decisions, logs, credentials,
 home-directory paths or generated environments. Only the two reviewed PDFs in
-`examples/` and their packaged copies are public assets. Their exact hashes are
+`examples/`, their packaged copies and the four-frame `demo-animation.gif` are public assets. Their exact hashes are
 listed in `public-assets.json`.
+
+The animation demo alone has the hash-bound `pdf-javascript` feature in that
+manifest. Review its local playback scripts and every frame when rebuilding it;
+never add a broad exception for scripts, attachments or arbitrary GIF files.
 
 Before sharing changes, run the Python tests, `npm test` and the privacy check.
 Use isolated temporary catalogs and servers for browser tests. Do not navigate

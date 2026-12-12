@@ -31,6 +31,7 @@ tools/document_viewer/var/
 *.pkl
 *.pickle
 *.gif
+!examples/demo-animation.gif
 *.mp4
 *.mov
 .pytest_cache/

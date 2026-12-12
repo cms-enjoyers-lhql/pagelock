@@ -23,8 +23,11 @@ offline. The terminal prints the local address; open
 
 The first document list contains two original, synthetic examples:
 
-- [Demo slides](examples/demo-slides.pdf): try the laser, slide mode and page locks.
+- [Demo slides](examples/demo-slides.pdf): four slides covering the laser,
+  rectangle gesture, presentation mode, page locks and a playable animation.
 - [Sample document](examples/sample-document.pdf): try reading, zoom and navigation.
+- [Four-frame GIF](examples/demo-animation.gif): the simple motion used by the
+  animation example. The PDF contains its own playable frames, not a GIF attachment.
 
 Existing document lists, including an empty list, are never replaced. Choose
 **Open PDF**, press Ctrl/Cmd+O, or drop your own PDFs into the window. Only PDF
@@ -45,8 +48,10 @@ changes, recreate the virtual environment before starting again.
 
 ## Read and present
 
-**Laser** draws temporary strokes and dots. Double-click, hold and drag to draw a
-rectangle. **Trail** selects 0.1 to 3 seconds. Each new stroke resets the timer
+**Laser** draws temporary strokes and dots. Select the tool once, then double-click
+on the page, hold the second press and drag to draw a rectangle. Release to finish.
+The double-click gesture happens on the page, not on the toolbar button.
+**Trail** selects 0.1 to 3 seconds. Each new stroke resets the timer
 for the whole sketch. Drawings disappear and are never saved in the PDF.
 
 **Present** fits one complete slide to the screen and hides the reader controls.
@@ -55,14 +60,22 @@ remain clickable. Three vertical wheel events turn a slide; arrow keys and
 Page Up/Page Down also work. Escape returns to reading mode. **Back** follows
 previously visited pages. Each document remembers its page and zoom.
 
+Slide 4 of the demo contains a four-frame animation. Use its Play/Pause and
+previous/next-frame buttons. It also plays in Present mode. A fresh installation
+enables PDF scripting for this bundled demonstration only; the sample document
+and newly imported PDFs keep scripting off. Existing settings are preserved:
+if an older catalog has scripting disabled for the demo, use **By path...** to
+open that demo with **PDF animations and interactive forms** enabled.
+
 Large compatible PDF animations use a bounded image cache. Unsupported frame
 layouts fall back to PDF.js. Enable PDF scripting only for a trusted PDF that
-needs it; the included examples do not require scripts.
+needs it. The two-page sample document contains no scripts.
 
 ## Page locks
 
-Each page has a translucent lock in its upper-right corner. Click to lock or
-unlock it. The decision is shared between reader windows and survives restarts
+Each page has a translucent lock in its upper-right corner. Close it when a page
+is approved: editing agents must leave that page unchanged. Click again to unlock
+it before further edits. The decision is shared between reader windows and survives restarts
 and reopening the same local file. Locks protect the entire ordinary PDF page,
 including resources and annotations. They are cooperative editing rules, not
 operating-system write permissions.
@@ -141,6 +154,9 @@ are ignored by Git. Rebuild the examples with
 `.venv/bin/python tools/create_examples.py`; only the reviewed PDFs listed in
 `public-assets.json` are allowed in releases. After deliberately changing an
 example, review its rendering and update both the packaged copy and its hash.
+The animation demo is the only approved PDF with the explicit `pdf-javascript`
+feature. Its short, local playback scripts are reviewed with the four frame
+appearances; other active PDF content remains rejected by the privacy audit.
 
 ## Privacy and release boundary
 

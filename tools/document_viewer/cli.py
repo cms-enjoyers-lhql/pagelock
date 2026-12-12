@@ -29,9 +29,11 @@ def initialize(catalog_path: Path, root: Path | None = None):
     catalog_path = catalog_path.expanduser().resolve()
     if not catalog_path.exists():
         examples = Path(__file__).with_name('examples')
+        # The bundled demo is an owned, reviewed scripting fixture. Ordinary
+        # PDFs (including imported copies of it) retain the opt-in default.
         documents = [
             {'id': 'demo-slides', 'title': 'Presenter demo slides', 'kind': 'pdf',
-             'path': str(examples / 'demo-slides.pdf')},
+             'path': str(examples / 'demo-slides.pdf'), 'pdf_scripting': True},
             {'id': 'sample-document', 'title': 'Sample document', 'kind': 'pdf',
              'path': str(examples / 'sample-document.pdf')},
         ]
