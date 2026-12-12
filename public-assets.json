@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "files": {
+    "examples/demo-slides.pdf": "4418c5669973afe3ffd1300eac3dfc615b22e7e964179ecd8bf659f36be541df",
+    "tools/document_viewer/examples/demo-slides.pdf": "4418c5669973afe3ffd1300eac3dfc615b22e7e964179ecd8bf659f36be541df",
+    "examples/sample-document.pdf": "c228509ba08509141bd8db08a357df4f0721475658accc5ff65418dc122a4cba",
+    "tools/document_viewer/examples/sample-document.pdf": "c228509ba08509141bd8db08a357df4f0721475658accc5ff65418dc122a4cba"
+  }
+}

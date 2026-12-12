@@ -1,0 +1,10 @@
+include README.md AGENTS.md start.py start.command privacy_check.py public-assets.json
+include package.json tools/run_js_tests.mjs tools/create_examples.py
+include examples/demo-slides.pdf examples/sample-document.pdf examples/README.md
+recursive-include tools/document_viewer *.py *.mjs *.html *.css
+include tools/document_viewer/pdfjs.lock.json tools/document_viewer/welcome.md tools/document_viewer/public-assets.json
+include tools/document_viewer/examples/demo-slides.pdf tools/document_viewer/examples/sample-document.pdf
+prune tools/document_viewer/vendor
+prune tools/document_viewer/var
+prune tools/document_viewer/private
+global-exclude *.pyc *.pyo *.local.json documents.json *.log *.err

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "presenter"
+version = "0.1.0"
+description = "Presenter: local PDF reader with temporary laser drawings, slide mode and bounded animation memory"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["pypdf>=6,<7"]
+
+[project.optional-dependencies]
+animations = ["pypdf>=6,<7"]
+dev = ["reportlab==4.4.9"]
+
+[project.scripts]
+presenter = "document_viewer.cli:main"
+document-reader = "document_viewer.cli:main"
+
+[tool.setuptools]
+packages = ["document_viewer"]
+package-dir = {document_viewer = "tools/document_viewer"}
+include-package-data = false
+
+[tool.setuptools.package-data]
+document_viewer = ["*.mjs", "*.html", "*.css", "pdfjs.lock.json", "welcome.md", "public-assets.json", "examples/*.pdf"]

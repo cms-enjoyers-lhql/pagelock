@@ -1,0 +1,53 @@
+:root{color-scheme:dark;font-family:Arial,sans-serif;font-size:14px}
+*{box-sizing:border-box}body{margin:0;background:#343b42;color:#fff}
+header{min-height:52px;background:#18334c;display:flex;align-items:center;gap:9px;padding:8px 14px;position:relative;z-index:1;flex-wrap:wrap}
+strong{margin-right:5px;font-size:17px}button,select,input{font:inherit;color:inherit;background:#294b62;border:1px solid #79909e;border-radius:5px;padding:5px 9px}
+header button,header select,header input{height:36px}header button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}header button:hover,header select:hover{background-color:#365a70}header button:focus-visible,header select:focus-visible,header input:focus-visible{outline:2px solid #b7e5ed;outline-offset:2px}
+header select{appearance:none;-webkit-appearance:none;line-height:normal;padding:0 32px 0 10px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23dbeaf0' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-size:14px;background-repeat:no-repeat;background-position:right 10px center}
+.icon-button{width:36px;flex:0 0 36px;padding:7px}.icon-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}#page-control{display:flex;align-items:center;gap:7px;white-space:nowrap}#page,#zoom-percent,#total{font-variant-numeric:tabular-nums}
+button,select{cursor:pointer}button:disabled,input:disabled,select:disabled{opacity:.4;cursor:default}
+#documents{max-width:28vw;min-width:190px}#page{width:55px;text-align:center}#total{min-width:25px}.divider{height:24px;border-left:1px solid #68808f;margin:0 3px}
+#zoom-controls{display:flex;align-items:center;gap:4px}#zoom-in,#zoom-out{width:36px;height:36px;padding:0;font-size:22px;line-height:1}
+#zoom-value{display:flex;align-items:center;gap:2px;background:#294b62;border:1px solid #79909e;border-radius:5px;padding-right:7px;height:36px}#zoom-percent{width:52px;height:34px;border:0;background:transparent;text-align:right;padding:5px 2px;appearance:textfield;-moz-appearance:textfield;outline:0}#zoom-percent::-webkit-inner-spin-button,#zoom-percent::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}#zoom-value:focus-within{outline:2px solid #b7e5ed;outline-offset:1px}
+a{color:#b7e5ed;text-decoration:none}a:hover{text-decoration:underline}#download{padding:4px;display:inline-flex;align-items:center;height:36px}
+#status{margin-left:auto;color:#b7e5d5;font-size:12px}#status[data-state=warning]{color:#ffd38a}#status[data-state=error]{color:#ffb5b5}
+/* A separate control belongs to each PDF page; it survives page rerenders. */
+.page-lock{position:absolute;top:12px;right:12px;z-index:30;display:flex;align-items:center;justify-content:center;width:38px;height:38px;padding:6px;border:1px solid #18334c30;border-radius:50%;background:#ffffffb8;color:#18334c;opacity:.38;transition:opacity .15s,background .15s;box-shadow:0 1px 4px #0002}
+.page-lock svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.page-lock .shackle-closed{display:none}.page-lock[aria-pressed=true] .shackle-closed{display:block}.page-lock[aria-pressed=true] .shackle-open{display:none}
+.page-lock[aria-pressed=true]{color:#17634d;opacity:.52}.page-lock:hover,.page-lock:focus-visible{opacity:1;background:#fffffff2}.page-lock:disabled{cursor:default;opacity:.22}
+.page-lock[data-conflict=true]{color:#a42635;border-color:#a42635}
+#review-status{max-width:260px;color:#ffd38a;font-size:12px}#review-status[data-state=error]{color:#ffb5b5}#review-status[data-state=ready]{color:#b7e5d5}
+main{position:absolute;inset:var(--toolbar-height,52px) 0 0;overflow:hidden;isolation:isolate}
+/* Each preview is one paint stack; document annotations cannot escape above ink. */
+main>#viewerContainer,main>#image-view,main>#text-view,main>#html-view,main>#message{isolation:isolate;z-index:0}
+#laser-controls{display:flex;align-items:center;gap:6px;white-space:nowrap}#laser[aria-pressed=true]{background:#833a48;border-color:#ffa1ae;box-shadow:0 0 0 1px #ffa1ae}#laser-duration{width:85px;padding:0;accent-color:#ff687e;cursor:pointer}#laser-duration-value{min-width:30px;font-variant-numeric:tabular-nums}#laser-controls label{font-size:12px;color:#c1d2dc}
+#laser-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:100;pointer-events:none;touch-action:none}.laser-enabled{touch-action:none;cursor:crosshair}
+/* Keep animate frame appearances and scripting updates, but only its lower
+   transport controls may receive user input. Hide the speed group including
+   its appearance canvases, without changing the PDF or general zoom controls. */
+.annotationLayer .animation-frame,.annotationLayer .animation-frame *{pointer-events:none!important;user-select:none!important;-webkit-user-select:none!important;outline:none!important}
+.annotationLayer .animation-frame a{background:transparent!important}
+.annotationLayer .animation-speed-control{display:none!important}
+.annotationLayer canvas.streamed-animation-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#viewerContainer{position:absolute;inset:0;overflow:auto}.pdfViewer{--page-border:none}
+/* Slide mode hides reader chrome and keeps the laser transparent to PDF controls. */
+body.presenting{background:#000}
+body.presenting header,body.presenting .page-lock,body.presenting #library-notice{display:none!important}
+body.presenting main{inset:0;background:#000}
+body.presenting #viewerContainer{overflow:hidden;background:#000;touch-action:none;overscroll-behavior:none}
+body.presenting .pdfViewer,body.presenting .pdfViewer .spread{height:100%;padding:0;margin:0;display:flex;align-items:center;justify-content:center}
+body.presenting .pdfViewer .page{margin:0!important;flex:none}
+body.presenting main,body.presenting main *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Ccircle cx='9' cy='9' r='8' fill='%23ff365b' opacity='.18'/%3E%3Ccircle cx='9' cy='9' r='5' fill='%23ff365b' opacity='.4'/%3E%3Ccircle cx='9' cy='9' r='3' fill='%23ff365b'/%3E%3C/svg%3E") 9 9,crosshair!important}
+[hidden]{display:none!important}#image-view{height:100%;overflow:auto;display:flex;align-items:center;justify-content:center;padding:20px}#image{max-width:100%;max-height:100%;object-fit:contain}
+#text-view{height:100%;overflow:auto;margin:0;padding:32px max(28px,calc((100vw - 1100px)/2));white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.6 ui-monospace,Menlo,monospace;background:#f8fafb;color:#18334c}
+#html-view{width:100%;height:100%;border:0;background:white}#message{padding:50px;max-width:850px;line-height:1.7;color:#e0e9ed;font-size:18px}
+dialog{border:1px solid #79909e;border-radius:8px;background:#18334c;color:white;max-width:590px;width:calc(100vw - 40px);padding:24px}dialog::backdrop{background:#0009}h2{margin:0 0 20px;font-size:23px}
+#pdf-drop-overlay{position:fixed;inset:12px;z-index:500;display:grid;place-items:center;border:3px dashed #b7e5ed;border-radius:16px;background:#102a42ed;pointer-events:none}
+#pdf-drop-overlay>div{text-align:center;padding:30px}#pdf-drop-overlay strong{display:block;font-size:28px;margin:0 0 14px}#pdf-drop-overlay span{color:#c1d2dc}
+#pdf-open-notice{position:fixed;left:18px;bottom:18px;z-index:400;max-width:min(620px,calc(100vw - 36px));padding:14px 18px;border:1px solid #c78787;border-radius:8px;background:#4a2429;color:#ffe1e1;box-shadow:0 3px 18px #0005;pointer-events:none}
+#library-notice{position:fixed;right:18px;bottom:18px;z-index:350;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 36px);padding:12px 16px;border:1px solid #79909e;border-radius:8px;background:#18334c;color:#e0e9ed;box-shadow:0 3px 18px #0005}
+#library-message{overflow-wrap:anywhere}#undo-remove{flex:none}
+form>label{display:block;margin:15px 0 6px}form>label>input{display:block;width:100%;margin-top:7px;padding:9px}.check{display:flex;align-items:center;gap:8px}.check input{width:auto;margin:0}
+form p{color:#c1d2dc;font-size:13px;line-height:1.5}.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}#register-error{color:#ffb5b5}
+@media(max-width:1100px){#status{flex-basis:100%;margin-left:0}#documents{max-width:45vw}}@media(max-width:700px){.divider{display:none}#documents{max-width:65vw}header{gap:6px}#download{margin-left:auto}}
