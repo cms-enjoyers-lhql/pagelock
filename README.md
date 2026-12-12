@@ -1,5 +1,8 @@
 # Presenter
 
+PageLock is the repository name for this first version. The Python package and
+launcher remain named Presenter.
+
 A local PDF reader with a temporary laser pen, full-screen slides and persistent
 page locks. Open PDFs with the file picker, drag and drop, or follow an existing
 file as it changes. The interface is in English. Documents stay on your computer.
@@ -153,8 +156,9 @@ recursively; approved demo PDFs are hash-bound and scanned for private content.
 For a working repository, omit it. The tool reports categories and filenames
 without echoing matching values. Review commit metadata as well as file contents.
 
-No remote is configured by this preparation. Repository creation, upload,
-package publication and the project license choice are separate owner decisions.
+This first version is hosted in a private PageLock repository for owner review.
+Making it public, publishing packages and choosing the project license remain
+separate owner decisions.
 PDF.js is an Apache-2.0 dependency installed by the verified setup command;
 its license remains with that cached distribution. Python dependencies retain
 their own upstream licenses.

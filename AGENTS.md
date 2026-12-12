@@ -17,6 +17,7 @@ Use `check --pages 1,3-5` before editing selected pages and `check --pdf candida
 before replacing a PDF. Never delete or reset approvals to pass a check.
 Linked presentations retain their source-aware `slide_review` checks.
 
-There is no remote configured. Do not create a remote, push, publish a package,
-enable an automation or change the user's login service without a specific
-instruction authorizing that action.
+The first version is hosted in the private PageLock repository for owner review.
+Keep its visibility private. Further uploads, visibility changes, package
+publication, automations and changes to the user's login service require a
+specific instruction authorizing that action. Preserve neutral attribution.
