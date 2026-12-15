@@ -1,7 +1,8 @@
-# Presenter
+# PageLock
 
 PageLock is the product and repository name. The Python package and
 launcher remain named Presenter.
+The toolbar and browser tab display **PageLock 1.0.0**.
 
 A local PDF viewer for scientists working on research papers. Smart Back returns
 to the source page after a link or page-number jump, then swaps back to its

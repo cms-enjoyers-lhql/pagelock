@@ -1,4 +1,4 @@
-# Presenter
+# PageLock 1.0.0
 
 Use **Open PDF**, Ctrl/Cmd+O, or drag PDF files into this window. Only PDF files
 are supported. Private copies stay on this computer; originals are unchanged.

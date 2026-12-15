@@ -5,6 +5,9 @@
 PageLock is a local PDF viewer for scientists working on research papers.
 The Python package and launcher retain the name Presenter.
 
+- The toolbar and browser tab display PageLock 1.0.0.
+- Switching and closing PDFs safely initializes the unused PDF.js annotation-editor registry, including before the first page finishes rendering.
+
 - Smart Back swaps the two pages of the latest internal link or page-number
   jump. Browsing nearby pages preserves that pair, independently for each document.
 - Bind assigns a single key to a document for switching while reading.

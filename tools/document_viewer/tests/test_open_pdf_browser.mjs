@@ -40,10 +40,16 @@ try {
   const page=await browser.newPage({viewport:{width:1100,height:850}});
   page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.url().endsWith('/api/open-pdf'))imports++;});
   await page.goto(base);await page.locator('#text-view').waitFor({state:'visible'});
+  const health=await page.evaluate(async()=>await(await fetch('/health')).json());
+  const brand=`PageLock ${health.version}`;
+  assert.equal(brand,'PageLock 1.0.0');
+  assert.equal(await page.locator('header strong').textContent(),brand);
+  assert.equal(await page.title(),`Welcome · ${brand}`);
   const choose=async file=>{const chooser=page.waitForEvent('filechooser');await page.locator('#open-pdf').click();await(await chooser).setFiles(file);};
   const ready=async(title,pages)=>{await page.waitForFunction(({title,pages})=>document.querySelector('#documents option:checked')?.textContent===title&&document.querySelector('#total').textContent===`/ ${pages}`&&!document.querySelector('#viewerContainer').hidden,{title,pages});};
   const list=()=>page.evaluate(async()=>await(await fetch('/api/documents')).json());
   await choose({name:'Документ.PDF',mimeType:'application/pdf',buffer:first});await ready('Документ',2);
+  assert.equal(await page.title(),`Документ · ${brand}`);
   assert.equal((await list()).documents.length,2);assert.equal(imports,1);
   await page.locator('#present').click();await page.waitForFunction(()=>document.body.classList.contains('presenting'));
   const drop=async(name,buffer,type='application/pdf')=>page.evaluate(({name,bytes,type})=>{
@@ -79,6 +85,7 @@ try {
     await page.waitForFunction(remaining=>remaining?document.querySelectorAll('#documents option').length===remaining:document.getElementById('documents').disabled,remaining);
   }
   await page.waitForFunction(()=>document.querySelectorAll('#viewer .page').length===0);
+  assert.equal(await page.title(),brand);
   assert.equal(await page.locator('#download').isVisible(),false);assert.equal(await page.locator('#remove-document').isDisabled(),true);
   assert.equal((await list()).documents.length,0);await page.reload();
   await page.locator('#message').waitFor({state:'visible'});assert.match(await page.locator('#message').textContent(),/Open a PDF/);

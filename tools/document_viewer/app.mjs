@@ -431,7 +431,7 @@ async function clearSelection() {
   previewImageLoad?.cancel();
   show('message');$('message').textContent='Open a PDF or drop one here.';
   $('download').hidden=true;$('download').disabled=true;documentBindings?.sync();
-  document.title='Presenter';
+  document.title='PageLock 1.0.0';
   const url=new URL(location.href);url.searchParams.delete('doc');url.searchParams.delete('page');history.replaceState(null,'',url);
   notify('No documents registered');
   if(presentation.active)await presentation.exit();
@@ -444,7 +444,7 @@ function switchDocument(doc) {
   saveState(); selected=doc; generation++; revision=null; lastMeta=null;
   selector.value=doc.id; $('download').hidden=false;$('download').disabled=false;
   documentBindings?.sync();
-  document.title=`${doc.title} · Presenter`;
+  document.title=`${doc.title} · PageLock 1.0.0`;
   show('message');$('message').textContent='Loading document…';notify('Loading…');
   const state=savedState(doc.id), url=new URL(location.href);url.searchParams.set('doc',doc.id);
   if(state.page)url.searchParams.set('page',state.page);
@@ -628,6 +628,10 @@ async function ensurePdf() {
   // The reader's temporary laser has its own layer. Avoid allocating PDF.js's
   // unused persistent editor, which can race document teardown before init.
   const viewer=new PDFViewer({container:$('viewerContainer'),eventBus:bus,linkService:links,scriptingManager:scriptingGate,annotationMode:lib.AnnotationMode.ENABLE_FORMS,annotationEditorMode:lib.AnnotationEditorType.DISABLE});
+  // PDF.js resets DISABLE on replacement documents. This read-only viewer has
+  // no annotation tools; initialize the empty registry before an early teardown
+  // can iterate it. PDF form widgets and scripting use separate layers.
+  bus.on('annotationeditoruimanager',({uiManager})=>uiManager.registerEditorTypes([]));
   links.setViewer(viewer);scripts.setViewer(viewer);smartBack.attach(links);
   bus.on('namedaction',({action})=>{if(action==='GoBack')goBack();});
   bus.on('annotationlayerrendered',({source,error})=>{if(!error)configureAnimationWidgets(source).catch(console.error);});

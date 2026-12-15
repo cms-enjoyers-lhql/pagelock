@@ -1,4 +1,4 @@
-# Presenter
+# PageLock
 
 When helping a user get started with a downloaded or cloned checkout, read
 [AGENT_GUIDE.md](AGENT_GUIDE.md). Give a concise tour of every user-facing feature

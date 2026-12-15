@@ -1,7 +1,7 @@
 # Guide for AI assistants
 
 PageLock is a local PDF viewer for scientists working on research papers.
-The interface and launcher currently use the name Presenter. It supports reading,
+The interface displays PageLock 1.0.0; the package and launcher remain Presenter. It supports reading,
 review and presentations, rather than editing PDF text.
 
 When introducing a downloaded checkout, explain every feature below in the user's
