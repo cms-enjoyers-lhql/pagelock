@@ -32,7 +32,7 @@ def initialize(catalog_path: Path, root: Path | None = None):
         # The bundled demo is an owned, reviewed scripting fixture. Ordinary
         # PDFs (including imported copies of it) retain the opt-in default.
         documents = [
-            {'id': 'demo-slides', 'title': 'Presenter demo slides', 'kind': 'pdf',
+            {'id': 'demo-slides', 'title': 'PageLock demo slides', 'kind': 'pdf',
              'path': str(examples / 'demo-slides.pdf'), 'pdf_scripting': True},
             {'id': 'sample-document', 'title': 'Sample document', 'kind': 'pdf',
              'path': str(examples / 'sample-document.pdf')},
