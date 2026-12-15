@@ -21,7 +21,7 @@ document.exitFullscreen=async()=>{document.fullscreenElement=null;document.emit(
 let laser=false,saved=0,errors=0,now=0;
 const viewer={currentPageNumber:7,pagesCount:20,currentScaleValue:'1.5',scrollMode:0,spreadMode:2,presentationModeState:1,
   update(){},scrollPageIntoView({pageNumber}){this.currentPageNumber=pageNumber;}};
-const context=vm.createContext({$,document,pdf:{viewer},selected:{id:'test'},loadedId:'test',restoring:false,
+const context=vm.createContext({$,document,pdf:{viewer},selected:{id:'test'},loadedId:'test',generation:0,restoring:false,
   performance:{now:()=>now},
   laser:{setPresentation(value){laser=value;}},syncZoomControls(){},saveState(){saved++;},positionSlideReview(){},
   notify(message){assert.equal(message,'Could not enter slide mode');errors++;},
@@ -52,7 +52,7 @@ now=5000;viewer.currentPageNumber=20;wheel(120);wheel(120);wheel(120);assert.equ
 now=6000;viewer.currentPageNumber=5;wheel(1);wheel(1);vm.runInContext('presentation.resetWheelSignals()',context);
 wheel(1);assert.equal(viewer.currentPageNumber,5,'Other navigation discards an unfinished wheel sequence');
 viewer.currentPageNumber=9;
-document.emit('keydown',{key:'Escape'});await Promise.resolve();
+document.emit('keydown',{key:'Escape'});await Promise.resolve();await Promise.resolve();await Promise.resolve();
 assert.equal(active(),false);assert.equal(laser,false);assert.equal(document.fullscreenElement,null);
 assert.equal(viewer.currentPageNumber,9,'Leaving slides keeps the current page');
 assert.equal(viewer.currentScaleValue,'1.5');assert.equal(viewer.scrollMode,0);assert.equal(viewer.spreadMode,2);
@@ -62,6 +62,23 @@ rejectFullscreen=true;await $('present').listeners.get('click')();
 assert.equal(active(),false);assert.equal(errors,1);assert.equal(laser,false);
 rejectFullscreen=false;await $('present').listeners.get('click')();
 await document.exitFullscreen();assert.equal(active(),false,'Browser-level fullscreen exit restores the reader');
+
+// Returning the toolbar and resizing the fullscreen viewport can finish later
+// than restore(); keep the last slide anchored after that resize.
+await $('present').listeners.get('click')();viewer.currentPageNumber=19;
+const nativeExit=document.exitFullscreen;
+let releaseExit;
+document.exitFullscreen=()=>new Promise(resolve=>{releaseExit=()=>{viewer.currentPageNumber=18;nativeExit().then(resolve);};});
+const pendingExit=vm.runInContext('presentation.exit()',context);
+releaseExit();await pendingExit;
+assert.equal(viewer.currentPageNumber,19,'The retained slide is reanchored after asynchronous fullscreen resize');
+
+await $('present').listeners.get('click')();viewer.currentPageNumber=15;
+const staleExit=vm.runInContext('presentation.exit()',context);
+context.generation++;context.selected={id:'other'};context.loadedId='other';
+releaseExit();await staleExit;
+assert.equal(viewer.currentPageNumber,18,'A stale fullscreen exit must not reanchor a newer document');
+context.selected={id:'test'};context.loadedId='test';document.exitFullscreen=nativeExit;
 
 // Existing fullscreen belongs to the user; entering/leaving slide layout preserves it.
 document.fullscreenElement=document.documentElement;await $('present').listeners.get('click')();

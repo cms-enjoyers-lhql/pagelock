@@ -1,11 +1,18 @@
 # Presenter
 
-PageLock is the repository name for this first version. The Python package and
+PageLock is the product and repository name. The Python package and
 launcher remain named Presenter.
 
-A local PDF reader with a temporary laser pen, full-screen slides and persistent
-page locks. Open PDFs with the file picker, drag and drop, or follow an existing
+A local PDF viewer for scientists working on research papers. Smart Back returns
+to the source page after a link or page-number jump, then swaps back to its
+destination. Use the temporary laser in freehand or rectangle mode, full-screen
+slides and persistent page locks. Open PDFs with the file picker, drag and drop, or follow an existing
 file as it changes. The interface is in English. Documents stay on your computer.
+
+Using an AI assistant to get started? Ask it to read
+[AGENT_GUIDE.md](AGENT_GUIDE.md) for a concise tour of every feature and the examples.
+
+Current version: **1.0.0**. See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## Start
 
@@ -23,8 +30,8 @@ offline. The terminal prints the local address; open
 
 The first document list contains two original, synthetic examples:
 
-- [Demo slides](examples/demo-slides.pdf): four slides covering the laser,
-  rectangle gesture, presentation mode, page locks and a playable animation.
+- [Demo slides](examples/demo-slides.pdf): eight slides explaining PDF opening, the laser,
+  presentation mode, Smart Back, Bind, page locks and a playable animation.
 - [Sample document](examples/sample-document.pdf): try reading, zoom and navigation.
 - [Four-frame GIF](examples/demo-animation.gif): the simple motion used by the
   animation example. The PDF contains its own playable frames, not a GIF attachment.
@@ -51,16 +58,23 @@ changes, recreate the virtual environment before starting again.
 **Laser** draws temporary strokes and dots. Select the tool once, then double-click
 on the page, hold the second press and drag to draw a rectangle. Release to finish.
 The double-click gesture happens on the page, not on the toolbar button.
-**Trail** selects 0.1 to 3 seconds. Each new stroke resets the timer
+The trail starts at **1 second** each session. Hold **Laser** to reveal **Trail**
+and adjust it from 0.1 to 3 seconds for that session. Each new stroke resets the timer
 for the whole sketch. Drawings disappear and are never saved in the PDF.
 
 **Present** fits one complete slide to the screen and hides the reader controls.
 The pointer becomes a laser while links, forms and native PDF animation buttons
 remain clickable. Three vertical wheel events turn a slide; arrow keys and
-Page Up/Page Down also work. Escape returns to reading mode. **Back** follows
-previously visited pages. Each document remembers its page and zoom.
+Page Up/Page Down also work. Escape returns to reading mode. Each document remembers its page and zoom.
 
-Slide 4 of the demo contains a four-frame animation. Use its Play/Pause and
+**Smart Back** (the two opposing arrows) remembers the two pages of the latest
+internal link or jump through the page-number field. Follow a link from page 20
+to 100, browse onward to 104, then use Smart Back to return to 20. Press it again
+to revisit 100. Ordinary scrolling and previous/next navigation keep the pair;
+a new link or entered page number replaces it. Each document keeps its own pair
+between sessions. The button stays disabled until a valid pair exists.
+
+Slide 8 of the demo contains a four-frame animation. Use its Play/Pause and
 previous/next-frame buttons. It also plays in Present mode. A fresh installation
 enables PDF scripting for this bundled demonstration only; the sample document
 and newly imported PDFs keep scripting off. Existing settings are preserved:
@@ -95,6 +109,21 @@ can produce a conflict. Different local paths are separate documents. Never
 remove or reset approvals to pass a check. Linked TeX presentations retain their
 source-aware approval records, stable slide IDs, title/pagination exceptions
 and `slide_review.py` publication workflow.
+
+## Document shortcuts
+
+Select a document and click **Bind**, just to the right of **Download**. Press a
+single letter, number or symbol to assign it to that document. For example,
+bind one document to `1` and another to `2`, then press those keys while reading
+to switch between them. Each document keeps its saved page and zoom. Bindings
+are stored locally in this browser and survive reloads.
+
+Click **Bind** again to change a shortcut. While choosing a key, **Escape**
+cancels and **Backspace/Delete** removes the document's binding. Assigning an
+already used key moves it to the current document. Shortcuts do not run while
+typing in fields or using dialogs, and do not replace Ctrl/Cmd/Alt combinations.
+Using a document shortcut in Present mode returns to reading mode before opening
+the other document. No shortcuts affect other applications.
 
 ## Install the Python package
 
@@ -172,9 +201,10 @@ recursively; approved demo PDFs are hash-bound and scanned for private content.
 For a working repository, omit it. The tool reports categories and filenames
 without echoing matching values. Review commit metadata as well as file contents.
 
-This first version is hosted in a private PageLock repository for owner review.
-Making it public, publishing packages and choosing the project license remain
-separate owner decisions.
+PageLock is hosted in a public GitHub repository. Source uploads and GitHub
+Releases follow explicit owner instructions. Publishing to package registries,
+changing repository visibility and choosing the project license require separate
+owner instructions.
 PDF.js is an Apache-2.0 dependency installed by the verified setup command;
 its license remains with that cached distribution. Python dependencies retain
 their own upstream licenses.

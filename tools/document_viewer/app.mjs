@@ -2,26 +2,45 @@
 import {bindAnimationHoldSteps} from './animation_hold.mjs';
 import {setupPdfOpening} from './file_open.mjs';
 import {setupDocumentRemoval} from './document_list.mjs';
+import {setupDocumentBindings} from './document_bindings.mjs';
 import {setupPageLocks} from './page_locks.mjs';
+import {setupSmartBack} from './smart_navigation.mjs';
 const $ = id => document.getElementById(id);
 // Temporary laser drawings live only in the viewport, never in document bytes.
 function setupLaser() {
-  const canvas=$('laser-canvas'),button=$('laser'),duration=$('laser-duration');
+  const canvas=$('laser-canvas'),button=$('laser'),duration=$('laser-duration'),settings=$('laser-settings');
   const context=canvas.getContext('2d'),surface=canvas.parentElement;
   let enabled=false,available=false,active=null,strokes=[],frame=0,presenting=false,previousEnabled=false;
-  let idleSince=null,lifetime=3000,lastTap=null;
-  let seconds=3;
+  let idleSince=null,lifetime=1000,lastTap=null;
+  let seconds=1,pressTimer=0,held=false;
   const normalizeDuration=value=>Math.round(Math.max(.1,Math.min(3,value))*10)/10;
-  try {const saved=localStorage.getItem('document-reader-laser-duration');if(saved!==null&&Number.isFinite(Number(saved)))seconds=normalizeDuration(Number(saved));} catch {}
   function updateDuration() {
     duration.value=seconds;$('laser-duration-value').textContent=`${seconds} s`;
     duration.setAttribute('aria-valuetext',`${seconds} seconds`);
   }
   updateDuration();
   duration.addEventListener('input',()=>{
-    seconds=normalizeDuration(Number(duration.value)||3);updateDuration();
-    try {localStorage.setItem('document-reader-laser-duration',String(seconds));} catch {}
+    seconds=normalizeDuration(Number(duration.value)||1);updateDuration();
   });
+  function cancelPress(){clearTimeout(pressTimer);pressTimer=0;}
+  function closeSettings(){cancelPress();settings.hidePopover();}
+  function showSettings(){
+    const rect=button.getBoundingClientRect();
+    settings.style.left=`${Math.max(8,Math.min(rect.left,window.innerWidth-250))}px`;
+    settings.style.top=`${rect.bottom+8}px`;
+    settings.showPopover();
+  }
+  button.addEventListener('pointerdown',event=>{
+    if(event.button!==0||button.disabled)return;
+    cancelPress();held=false;
+    pressTimer=setTimeout(()=>{pressTimer=0;held=true;showSettings();},600);
+  });
+  for(const name of ['pointerup','pointercancel','pointerleave','lostpointercapture'])button.addEventListener(name,cancelPress);
+  button.addEventListener('contextmenu',event=>{event.preventDefault();cancelPress();showSettings();});
+  settings.addEventListener('toggle',event=>button.setAttribute('aria-expanded',String(event.newState==='open')));
+  document.addEventListener('pointerdown',event=>{
+    if(!button.contains(event.target)&&!settings.contains(event.target))closeSettings();
+  },true);
   function releasePointer() {
     const pointer=active?.pointer;active=null;
     if(pointer!==undefined&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
@@ -36,8 +55,8 @@ function setupLaser() {
     canvas.style.pointerEvents=enabled?'auto':'none';
     surface.classList.toggle('laser-enabled',enabled&&!presenting);
   }
-  button.addEventListener('click',()=>setEnabled(!enabled));
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!presenting)setEnabled(false);});
+  button.addEventListener('click',event=>{cancelPress();if(held){held=false;event.preventDefault();return;}closeSettings();setEnabled(!enabled);});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(settings.matches(':popover-open')){closeSettings();event.preventDefault();}else if(!presenting)setEnabled(false);}});
   function render(now) {
     frame=0;context.clearRect(0,0,canvas.width,canvas.height);
     const age=active||idleSince===null?0:now-idleSince;
@@ -137,19 +156,19 @@ function setupLaser() {
     target.scrollLeft+=event.deltaX*unit;target.scrollTop+=event.deltaY*unit;
   },{passive:false});
   surface.addEventListener('scroll',clear,true);
-  window.addEventListener('blur',clear);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();});
+  window.addEventListener('blur',()=>{closeSettings();clear();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){closeSettings();clear();}});
   new ResizeObserver(()=>{
     clear();const ratio=window.devicePixelRatio||1;
     canvas.width=Math.round(surface.clientWidth*ratio);canvas.height=Math.round(surface.clientHeight*ratio);
   }).observe(surface);
-  return {clear,setAvailable(value){available=value;button.disabled=!value;if(!value)setEnabled(false);},
-    setPresentation(value){if(value===presenting)return;if(value)previousEnabled=enabled;presenting=value;setEnabled(value||previousEnabled);}};
+  return {clear,setAvailable(value){available=value;button.disabled=!value;if(!value){closeSettings();setEnabled(false);}},
+    setPresentation(value){closeSettings();if(value===presenting)return;if(value)previousEnabled=enabled;presenting=value;setEnabled(value||previousEnabled);}};
 }
 const laser=setupLaser();
 const status = $('status'), selector = $('documents');
 let catalog = null, selected = null, loadedId = null, revision = null;
-let catalogReadSequence=0,documentRemoval=null;
+let catalogReadSequence=0,documentRemoval=null,documentBindings=null;
 let busy = false, queued = false, generation = 0, pdf = null, loadingTask = null;
 let restoring = false, lastCatalogRead = 0, lastMeta = null;
 let previewImageLoad=null;
@@ -247,8 +266,20 @@ function setupPresentation() {
   }
   async function exit() {
     const fullscreen=ownsFullscreen&&document.fullscreenElement;
+    const retained=active&&pdf&&loadedId===previous?.id
+      ? {viewer:pdf.viewer,id:loadedId,page:pdf.viewer.currentPageNumber,generation}:null;
     restore();
-    if(fullscreen)await document.exitFullscreen().catch(()=>{});
+    if(fullscreen){
+      await document.exitFullscreen().catch(()=>{});
+      // Fullscreen viewport resize follows the reading toolbar's return. Reanchor
+      // after layout so a retained last page cannot drift to its predecessor.
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      if(retained&&!active&&pdf?.viewer===retained.viewer&&loadedId===retained.id&&
+         selected?.id===retained.id&&generation===retained.generation){
+        retained.viewer.scrollPageIntoView({pageNumber:retained.page});
+        syncZoomControls();saveState();positionSlideReview();
+      }
+    }
   }
   async function enter() {
     if(active||transitioning||!pdf||loadedId!==selected?.id||restoring||container.hidden)return;
@@ -342,37 +373,13 @@ function saveState() {
   if(state.page)url.searchParams.set('page',state.page);else url.searchParams.delete('page');
   history.replaceState(null,'',url);
 }
-const pageHistories=new Map();
-function pageHistory() {
-  const id=selected?.id;if(!id)return null;
-  if(!pageHistories.has(id)){
-    let saved;try{saved=JSON.parse(localStorage.getItem(`document-reader-document-history:${id}`));}catch{}
-    pageHistories.set(id,{current:Number.isSafeInteger(saved?.current)?saved.current:null,
-      back:Array.isArray(saved?.back)?saved.back.filter(n=>Number.isSafeInteger(n)&&n>0).slice(-100):[]});
-  }
-  return pageHistories.get(id);
-}
-function syncBackButton() {
-  const state=pageHistory(),ready=pdf&&!restoring&&loadedId===selected?.id&&!$('viewerContainer').hidden;
-  const target=ready&&state?.back.findLast(n=>n!==state.current&&n<=pdf.viewer.pagesCount);
-  $('back').disabled=!target;
-  $('back').title=target?`Return to visited slide ${target}`:'No previously visited slide';
-}
-function recordPageVisit(page,restore=false) {
-  const state=pageHistory();if(!state)return;
-  if(!restore&&state.current&&state.current!==page){state.back.push(state.current);state.back=state.back.slice(-100);}
-  state.current=page;
-  try{localStorage.setItem(`document-reader-document-history:${selected.id}`,JSON.stringify(state));}catch{}
-  syncBackButton();
-}
-function goBack() {
-  if(!pdf||restoring||loadedId!==selected?.id||$('viewerContainer').hidden)return;
-  const state=pageHistory();if(!state)return;
-  let page;
-  while(state.back.length){const candidate=state.back.pop();if(candidate!==state.current&&candidate<=pdf.viewer.pagesCount){page=candidate;break;}}
-  if(page){recordPageVisit(page,true);pdf.viewer.currentPageNumber=page;}
-  else syncBackButton();
-}
+const smartBack=setupSmartBack({button:$('back'),
+  context:()=>pdf&&!restoring&&selected?.kind==='pdf'&&loadedId===selected.id&&!$('viewerContainer').hidden
+    ? {id:selected.id,viewer:pdf.viewer,generation}:null,
+  storageKeyPrefix:'document-reader-smart-back:'
+});
+function syncBackButton(){smartBack.sync();}
+function goBack(){smartBack.goBack();}
 function show(kind) {
   if(kind!=='image')$('image').removeAttribute('src');
   if(kind!=='html'&&$('html-view').hasAttribute('src'))$('html-view').removeAttribute('src');
@@ -380,7 +387,7 @@ function show(kind) {
   $('present').disabled=kind!=='pdf';
   laser.clear();laser.setAvailable(['pdf','image','text','html'].includes(kind));
   for(const [id,value] of Object.entries({'viewerContainer':'pdf','image-view':'image','text-view':'text','html-view':'html','message':'message'})) $(id).hidden=value!==kind;
-  for(const id of ['previous','next','page','zoom','zoom-in','zoom-out','zoom-percent']) $(id).disabled=kind!=='pdf';
+  for(const id of ['previous','next','page','zoom-in','zoom-out','zoom-percent']) $(id).disabled=kind!=='pdf';
   if(kind!=='pdf')$('total').textContent='';
   if(kind!=='pdf')$('review-status').hidden=true;
   positionSlideReview();
@@ -410,19 +417,20 @@ async function readCatalog() {
   selector.disabled=!data.documents.length;
   if(!data.documents.length){
     if(!selector.options.length)selector.append(new Option('No documents',''));
-    await clearSelection();documentRemoval?.sync();return;
+    await clearSelection();documentRemoval?.sync();documentBindings?.sync();return;
   }
   const doc=data.documents.find(d=>d.id===wanted)||data.documents[Math.max(0,Math.min(previousIndex,data.documents.length-1))];selector.value=doc.id;
   if(!selected || selected.id!==doc.id || selected.path!==doc.path || selected.kind!==doc.kind || selected.pdf_scripting!==doc.pdf_scripting || selected.review_enabled!==doc.review_enabled) switchDocument(doc);
   else selected=doc;
   documentRemoval?.sync();
+  documentBindings?.sync();
 }
 async function clearSelection() {
   if(selected)saveState();
   const token=++generation;selected=null;loadedId=null;revision=null;lastMeta=null;
   previewImageLoad?.cancel();
   show('message');$('message').textContent='Open a PDF or drop one here.';
-  $('download').hidden=true;$('download').removeAttribute('href');
+  $('download').hidden=true;$('download').disabled=true;documentBindings?.sync();
   document.title='Presenter';
   const url=new URL(location.href);url.searchParams.delete('doc');url.searchParams.delete('page');history.replaceState(null,'',url);
   notify('No documents registered');
@@ -434,8 +442,8 @@ async function clearSelection() {
 function switchDocument(doc) {
   previewImageLoad?.cancel();
   saveState(); selected=doc; generation++; revision=null; lastMeta=null;
-  selector.value=doc.id; $('download').hidden=false;$('download').href=`/document?doc=${encodeURIComponent(doc.id)}&download=1`;
-  $('download').setAttribute('download',doc.path.split(/[\\/]/).pop());
+  selector.value=doc.id; $('download').hidden=false;$('download').disabled=false;
+  documentBindings?.sync();
   document.title=`${doc.title} · Presenter`;
   show('message');$('message').textContent='Loading document…';notify('Loading…');
   const state=savedState(doc.id), url=new URL(location.href);url.searchParams.set('doc',doc.id);
@@ -451,14 +459,10 @@ function cacheSlideReview(key,data) {
 }
 function syncZoomControls() {
   if(!pdf||loadedId!==selected?.id)return;
-  const scale=pdf.viewer.currentScale,mode=String(pdf.viewer.currentScaleValue);
+  const scale=pdf.viewer.currentScale;
   if(!(scale>0))return;
-  const percent=Math.round(scale*100),select=$('zoom'),custom=$('zoom-custom');
-  if(document.activeElement!==$('zoom-percent'))$('zoom-percent').value=percent;
-  const preset=Array.from(select.options).some(option=>option!==custom&&option.value===mode);
-  custom.hidden=preset;
-  if(!preset){custom.value=mode;custom.textContent=`${percent}%`;}
-  select.value=mode;$('zoom-out').disabled=scale<=.25;$('zoom-in').disabled=scale>=5;
+  if(document.activeElement!==$('zoom-percent'))$('zoom-percent').value=Math.round(scale*100);
+  $('zoom-out').disabled=scale<=.25;$('zoom-in').disabled=scale>=5;
 }
 function applyZoom(value,origin) {
   if(presentation.active)return;
@@ -624,10 +628,10 @@ async function ensurePdf() {
   // The reader's temporary laser has its own layer. Avoid allocating PDF.js's
   // unused persistent editor, which can race document teardown before init.
   const viewer=new PDFViewer({container:$('viewerContainer'),eventBus:bus,linkService:links,scriptingManager:scriptingGate,annotationMode:lib.AnnotationMode.ENABLE_FORMS,annotationEditorMode:lib.AnnotationEditorType.DISABLE});
-  links.setViewer(viewer);scripts.setViewer(viewer);
+  links.setViewer(viewer);scripts.setViewer(viewer);smartBack.attach(links);
   bus.on('namedaction',({action})=>{if(action==='GoBack')goBack();});
   bus.on('annotationlayerrendered',({source,error})=>{if(!error)configureAnimationWidgets(source).catch(console.error);});
-  bus.on('pagechanging',e=>{schedulePdfCacheTrim();presentation.resetWheelSignals();laser.clear();if(loadedId===selected?.id){$('page').value=e.pageNumber;saveState();if(!restoring){recordPageVisit(e.pageNumber);refreshSlideReview(true);}}});
+  bus.on('pagechanging',e=>{schedulePdfCacheTrim();presentation.resetWheelSignals();laser.clear();if(loadedId===selected?.id){$('page').value=e.pageNumber;saveState();if(!restoring){syncBackButton();refreshSlideReview(true);}}});
   bus.on('pagerendered',()=>{positionSlideReview();schedulePdfCacheTrim();});bus.on('scalechanging',()=>{laser.clear();syncZoomControls();saveState();requestAnimationFrame(positionSlideReview);});
   pdf={lib,bus,links,scripts,scriptingGate,viewer,frames};return pdf;
 }
@@ -677,7 +681,7 @@ async function displayPdf(meta,doc,token) {
     if(token!==generation)return false;
     p.viewer.currentScaleValue=zoom;p.viewer.currentPageNumber=Math.min(page,documentPdf.numPages);
     syncZoomControls();$('total').textContent=`/ ${documentPdf.numPages}`;$('page').max=documentPdf.numPages;$('page').value=p.viewer.currentPageNumber;
-    restoring=false;saveState();recordPageVisit(p.viewer.currentPageNumber,true);
+    restoring=false;saveState();syncBackButton();
     return true;
   } finally {
     clearTimeout(timer);p.bus.off('pagesinit',onInit);restoring=false;
@@ -738,11 +742,23 @@ async function refresh() {
   } finally {busy=false;if(queued){queued=false;queueMicrotask(refresh);}}
 }
 selector.onchange=()=>switchDocument(catalog.documents.find(d=>d.id===selector.value));
-$('back').onclick=goBack;
+$('download').onclick=()=>{
+  if(!selected)return;
+  const link=document.createElement('a');
+  link.href=`/document?doc=${encodeURIComponent(selected.id)}&download=1`;
+  link.download=selected.path.split(/[\\/]/).pop();
+  link.hidden=true;document.body.append(link);link.click();link.remove();
+};
 $('previous').onclick=()=>{if(pdf)pdf.viewer.currentPageNumber=Math.max(1,pdf.viewer.currentPageNumber-1);};
 $('next').onclick=()=>{if(pdf)pdf.viewer.currentPageNumber=Math.min(pdf.viewer.pagesCount,pdf.viewer.currentPageNumber+1);};
-$('page').onchange=()=>{if(pdf)pdf.viewer.currentPageNumber=Math.max(1,Math.min(pdf.viewer.pagesCount,Number($('page').value)||1));};
-$('zoom').onchange=e=>applyZoom(e.target.value);
+$('page').onchange=()=>{
+  if($('page').value.trim())smartBack.jump(Number($('page').value));
+  if(pdf)$('page').value=pdf.viewer.currentPageNumber;
+};
+$('page').onkeydown=event=>{
+  if(event.key==='Enter'){event.preventDefault();event.target.blur();}
+  if(event.key==='Escape'){if(pdf)event.target.value=pdf.viewer.currentPageNumber;event.target.blur();}
+};
 $('zoom-in').onclick=()=>changeZoom(1);$('zoom-out').onclick=()=>changeZoom(-1);
 $('zoom-percent').onchange=e=>{if(e.target.value.trim())applyZoom(Number(e.target.value)/100);syncZoomControls();};
 $('zoom-percent').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(e.target.value.trim())applyZoom(Number(e.target.value)/100);e.target.blur();syncZoomControls();}if(e.key==='Escape'){e.target.blur();syncZoomControls();}};
@@ -764,6 +780,15 @@ setupPdfOpening({button:$('open-pdf'),input:$('pdf-file'),overlay:$('pdf-drop-ov
   credentials:async()=>{await readCatalog();return {token:catalog.csrf_token,maxBytes:catalog.max_pdf_bytes};},
   onOpen:async(added,isCurrent)=>{await readCatalog();if(isCurrent()&&selected?.id!==added.id)switchDocument(catalog.documents.find(doc=>doc.id===added.id));},
   onStatus:message=>notify(message)
+});
+documentBindings=setupDocumentBindings({button:$('bind'),notice:$('bind-notice'),message:$('bind-message'),
+  current:()=>selected,documents:()=>catalog?.documents??[],
+  activate:async(doc,isCurrent)=>{
+    if(presentation.active)await presentation.exit();
+    if(!isCurrent())return;
+    const target=catalog?.documents.find(document=>document.id===doc.id);
+    if(target&&selected?.id!==target.id)switchDocument(target);
+  }
 });
 $('cancel').onclick=()=>$('register').close();
 $('register-form').onsubmit=async e=>{

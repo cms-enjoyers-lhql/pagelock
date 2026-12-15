@@ -11,7 +11,10 @@ class Element {
   addEventListener(name,callback){this.listeners.set(name,callback);}
   dispatchEvent(event){this.listeners.get(event.type)?.(event);return !event.defaultPrevented;}
   setAttribute(name,value){this.attributes[name]=value;}
-  getBoundingClientRect(){return {left:0,top:0};}
+  getBoundingClientRect(){return {left:0,top:0,bottom:36};}
+  showPopover(){this.open=true;this.emit('toggle',{newState:'open'});}
+  hidePopover(){this.open=false;this.emit('toggle',{newState:'closed'});}
+  matches(){return !!this.open;}
   contains(){return true;}
   setPointerCapture(id){this.captures.add(id);}
   hasPointerCapture(id){return this.captures.has(id);}
@@ -21,13 +24,13 @@ class Element {
 const nodes=new Map();
 const $=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
 let now=0,nextFrame=0,resize,paint=[],fills=0,rectangles=[];
-const frames=new Map(),storage=new Map();
+const frames=new Map(),storage=new Map(),timers=new Map();let nextTimer=0;
 const context={clearRect(){paint=[];rectangles=[];},setTransform(){},beginPath(){},moveTo(){},lineTo(){},arc(){},rect(...args){rectangles.push(args);},
   stroke(){paint.push(this.globalAlpha);},fill(){paint.push(this.globalAlpha);fills++;}};
 const canvas=$('laser-canvas');canvas.parentElement=new Element();canvas.getContext=()=>context;
 const window=new Element(),document=new Element();
 document.elementsFromPoint=()=>[];
-const sandbox=vm.createContext({$,window,document,performance:{now:()=>now},
+const sandbox=vm.createContext({$,window,document,setTimeout(callback){const id=++nextTimer;timers.set(id,callback);return id;},clearTimeout(id){timers.delete(id);},performance:{now:()=>now},
   localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
   ResizeObserver:class {constructor(callback){resize=callback;}observe(){resize();}},
   WheelEvent:class {constructor(type,props){Object.assign(this,{type},props);}preventDefault(){this.defaultPrevented=true;}},
@@ -40,7 +43,19 @@ const state=expression=>vm.runInContext(expression,sandbox);
 function draw(pointer=1){canvas.emit('pointerdown',{button:0,pointerId:pointer,clientX:20,clientY:30});canvas.emit('pointermove',{pointerId:pointer,clientX:40,clientY:50});}
 function up(pointer=1){canvas.emit('pointerup',{pointerId:pointer,clientX:40,clientY:50});}
 const button=$('laser');
-state('laser.setAvailable(true)');button.emit('click');
+state('laser.setAvailable(true)');
+assert.equal(Number($('laser-duration').value),1,'New sessions start with exactly one second');
+button.emit('pointerdown',{button:0});button.emit('pointerup');button.emit('click');
+assert.equal(!!$('laser-settings').open,false,'An ordinary click never opens Trail');
+button.emit('pointerdown',{button:0});
+for(const callback of [...timers.values()])callback();timers.clear();
+button.emit('pointerup');button.emit('click');
+assert.equal($('laser-settings').open,true,'Holding Laser opens Trail');
+assert.equal(button.attributes['aria-pressed'],'true','The release click after a hold must not toggle the tool');
+document.emit('keydown',{key:'Escape'});
+assert.equal($('laser-settings').open,false);assert.equal(button.attributes['aria-pressed'],'true','Escape closes settings before turning the laser off');
+draw();up();tick(1001);assert.deepEqual(paint,[],'The default sketch expires after one second');
+now=0;$('laser-duration').value='3';$('laser-duration').emit('input');
 assert.equal(button.attributes['aria-pressed'],'true');
 draw();tick(5000);assert.deepEqual(paint,[1],'Held drawings must stay visible');
 up();tick(6000);assert.deepEqual(paint,[1]);
@@ -49,7 +64,7 @@ tick(8001);assert.deepEqual(paint,[]);assert.equal(frames.size,0,'Stop animation
 
 $('laser-duration').value='1';$('laser-duration').emit('input');
 assert.equal($('laser-duration-value').textContent,'1 s');
-assert.equal(storage.get('document-reader-laser-duration'),'1');
+assert.equal(storage.has('document-reader-laser-duration'),false,'Trail changes apply only to the current session');
 draw();up();tick(8300);draw(2);tick(10000);
 assert.deepEqual(paint,[1,1],'A new held stroke keeps the entire sketch visible past the old deadline');
 up(2);tick(10750);assert.deepEqual(paint,[.5,.5],'All strokes fade together after the last release');
@@ -99,7 +114,7 @@ tick(16170);assert.ok(paint.length>0);up(5);
 state('laser.setPresentation(false)');
 assert.equal(canvas.classes.has('active'),true,'Restore the previous drawing-tool setting');
 $('laser-duration').value='0.3';$('laser-duration').emit('input');
-assert.equal($('laser-duration-value').textContent,'0.3 s');assert.equal(storage.get('document-reader-laser-duration'),'0.3');
+assert.equal($('laser-duration-value').textContent,'0.3 s');assert.equal(storage.has('document-reader-laser-duration'),false);
 draw();up();tick(16400);assert.ok(paint[0]>0&&paint[0]<1,'Fractional lifetimes fade at sub-second precision');
 tick(16471);assert.equal(paint.length,0);
 // Double-press near a tap converts only that tap into a live rectangle.
@@ -118,7 +133,7 @@ state('laser.clear()');now=24000;press(100,100);release(100,100);now=24500;press
 state('laser.clear()');now=25000;press(100,100);move(150,150);release(100,100);now=25100;press(100,100);move(200,200);release(200,200);tick(25101);assert.equal(rectangles.length,0,'Returning a freehand stroke to its start is not a tap');
 state('laser.clear()');now=26000;press(100,100);release(100,100);state('laser.clear()');now=26100;press(100,100);move(200,200);release(200,200);tick(26101);assert.equal(rectangles.length,0,'Clearing the layer resets the double-press gesture');
 storage.set('document-reader-laser-duration','15');state('setupLaser()');
-assert.equal(Number($('laser-duration').value),3,'Clamp old saved durations to the new three-second maximum');
+assert.equal(Number($('laser-duration').value),1,'Old saved durations do not override the one-second default');
 storage.set('document-reader-laser-duration','0.7');state('setupLaser()');
-assert.equal(Number($('laser-duration').value),.7,'Preserve saved fractional durations');
+assert.equal(Number($('laser-duration').value),1,'Every new session starts with one second');
 console.log('PASS: double-press rectangles, tolerance/direction/reset guards, shared inactivity timer, whole-sketch hold/fade/expiry, continuation during fading, expired-sketch isolation, dot/cancel/capture, clearing, controls, settings and wheel forwarding.');

@@ -1,5 +1,10 @@
 # Presenter
 
+When helping a user get started with a downloaded or cloned checkout, read
+[AGENT_GUIDE.md](AGENT_GUIDE.md). Give a concise tour of every user-facing feature
+in the user's language, using the bundled examples and the English control names.
+The guide describes the app; the instructions below govern development and release work.
+
 This repository contains the standalone local PDF reader and synthetic examples.
 Keep all source, documentation, examples and commit metadata neutral. Never add
 personal document catalogs, imported PDFs, review decisions, logs, credentials,
@@ -21,7 +26,7 @@ Use `check --pages 1,3-5` before editing selected pages and `check --pdf candida
 before replacing a PDF. Never delete or reset approvals to pass a check.
 Linked presentations retain their source-aware `slide_review` checks.
 
-The first version is hosted in the private PageLock repository for owner review.
-Keep its visibility private. Further uploads, visibility changes, package
-publication, automations and changes to the user's login service require a
-specific instruction authorizing that action. Preserve neutral attribution.
+PageLock is a public repository. Source uploads, tags, GitHub Releases,
+registry publication, visibility changes, automations and changes to the user's
+login service require a specific user instruction authorizing that action.
+Preserve neutral attribution and keep private review artifacts outside releases.

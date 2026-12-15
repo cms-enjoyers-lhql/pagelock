@@ -42,7 +42,7 @@ const publication=vm.createContext({
     return {enabled:true,page:1,slide_id:'locked-slide',locked:true};
   },
   slideOverlay:{},document:{querySelector:()=>({append(){}})},
-  $:()=>({}),show(){},syncZoomControls(){},saveState(){},recordPageVisit(){}
+  $:()=>({}),show(){},syncZoomControls(){},saveState(){},syncBackButton(){}
 });
 vm.runInContext("let generation=1,loadedId='slides',revision='old',loadingTask=null,restoring=false;"+
   extract('displayPdf','displayOther'),publication);
@@ -92,38 +92,16 @@ console.log('PASS: publisher versions and per-document update counters survive s
 
 // Page-lock race, lifecycle and per-page controls are exercised in test_page_locks.mjs.
 
-// PDF history follows visits, including internal links, rather than page-number minus one.
-const historyStorage=new Map(),historyButton={};
-function historyContext(){
- const ctx=vm.createContext({Map,JSON,Number,$:id=>id==='back'?historyButton:{hidden:false},localStorage:{getItem:key=>historyStorage.get(key)||null,setItem:(key,value)=>historyStorage.set(key,value)}});
- vm.runInContext("let selected={id:'slides'},loadedId='slides',restoring=false;const viewer={pagesCount:148,_page:1,get currentPageNumber(){return this._page},set currentPageNumber(page){this._page=page;recordPageVisit(page)}};const pdf={viewer};"+source.slice(source.indexOf('const pageHistories='),source.indexOf('function show(kind)')),ctx);
- return ctx;
-}
-const visits=historyContext();
-vm.runInContext('recordPageVisit(1,true);viewer.currentPageNumber=17;viewer.currentPageNumber=120;viewer.currentPageNumber=134;',visits);
-vm.runInContext('goBack()',visits);assert.equal(vm.runInContext('viewer.currentPageNumber',visits),120);
-vm.runInContext('goBack()',visits);assert.equal(vm.runInContext('viewer.currentPageNumber',visits),17);
-const reloadedVisits=historyContext();
-vm.runInContext('recordPageVisit(17,true);goBack()',reloadedVisits);assert.equal(vm.runInContext('viewer.currentPageNumber',reloadedVisits),1);assert.equal(historyButton.disabled,true);
-vm.runInContext("selected={id:'paper'};loadedId='paper';recordPageVisit(9,true);viewer.currentPageNumber=20;goBack()",visits);assert.equal(vm.runInContext('viewer.currentPageNumber',visits),9);
-vm.runInContext("selected={id:'slides'};loadedId='slides';recordPageVisit(17,true);goBack()",visits);assert.equal(vm.runInContext('viewer.currentPageNumber',visits),1);
-vm.runInContext('pageHistory().back=[17,999];recordPageVisit(120,true);goBack()',visits);assert.equal(vm.runInContext('viewer.currentPageNumber',visits),17);
-console.log('PASS: visited-slide Back unwinds link jumps, survives reload, isolates documents and skips removed pages.');
-
-// A PDF /Named /GoBack dispatch uses that same real visit stack, without PDFHistory/window navigation.
+// A native PDF /Named /GoBack uses the same Smart Back action.
 const namedActionBridge=source.split('\n').find(line=>line.includes("bus.on('namedaction',"));
 assert.ok(namedActionBridge,'The PDF.js namedaction listener must be registered.');
-const namedVisits=historyContext();
-vm.runInContext("const namedListeners=new Map();const bus={on:(name,handler)=>namedListeners.set(name,handler)};"+namedActionBridge,namedVisits);
-vm.runInContext('recordPageVisit(1,true);viewer.currentPageNumber=17;viewer.currentPageNumber=120;viewer.currentPageNumber=134;',namedVisits);
-vm.runInContext("namedListeners.get('namedaction')({action:'GoForward'});namedListeners.get('namedaction')({action:'Print'});",namedVisits);
-assert.equal(vm.runInContext('viewer.currentPageNumber',namedVisits),134);
-assert.equal(vm.runInContext('pageHistory().back.length',namedVisits),3);
-vm.runInContext("namedListeners.get('namedaction')({action:'GoBack'})",namedVisits);
-assert.equal(vm.runInContext('viewer.currentPageNumber',namedVisits),120);
-vm.runInContext("namedListeners.get('namedaction')({action:'GoBack'})",namedVisits);
-assert.equal(vm.runInContext('viewer.currentPageNumber',namedVisits),17);
-vm.runInContext("namedListeners.get('namedaction')({action:'GoBack'});namedListeners.get('namedaction')({action:'GoBack'});",namedVisits);
-assert.equal(vm.runInContext('viewer.currentPageNumber',namedVisits),1);
-assert.equal(historyButton.disabled,true);
-console.log('PASS: PDF Named GoBack uses visited-slide history; unrelated named actions and exhausted history do not navigate.');
+let smartBackCalls=0;
+const namedListeners=new Map();
+const namedContext=vm.createContext({bus:{on:(name,handler)=>namedListeners.set(name,handler)},goBack(){smartBackCalls++;}});
+vm.runInContext(namedActionBridge,namedContext);
+namedListeners.get('namedaction')({action:'Print'});
+namedListeners.get('namedaction')({action:'GoForward'});
+assert.equal(smartBackCalls,0);
+namedListeners.get('namedaction')({action:'GoBack'});
+assert.equal(smartBackCalls,1);
+console.log('PASS: native PDF GoBack reaches Smart Back; unrelated named actions stay unchanged.');

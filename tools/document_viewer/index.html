@@ -13,7 +13,7 @@
   <input id="pdf-file" type="file" accept=".pdf,application/pdf" multiple hidden>
   <button id="add" title="Watch an existing PDF by its file path">By path…</button>
   <span class="divider"></span>
-  <button id="back" disabled aria-label="Back to a visited slide" title="No previously visited slide"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 4-5 5 5 5M4 9h10a6 6 0 0 1 0 12h-2"/></svg>Back</button>
+  <button id="back" class="icon-button" type="button" disabled aria-label="Smart Back" title="Smart Back · Follow a link or enter a page number first"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3-4 4 4 4M4 7h16m-4 6 4 4-4 4M20 17H4"/></svg></button>
   <button id="previous" class="icon-button" aria-label="Previous page" title="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
   <label id="page-control">Page <input id="page" type="number" min="1" value="1" aria-label="Page number"></label>
   <span id="total"></span>
@@ -23,22 +23,14 @@
     <button id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
     <label id="zoom-value"><input id="zoom-percent" type="number" min="25" max="500" step="10" value="100" aria-label="Zoom percentage"><span>%</span></label>
     <button id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
-    <select id="zoom" aria-label="Zoom mode">
-      <option value="page-fit">Fit page</option><option value="page-width">Fit width</option>
-      <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
-      <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option>
-      <option value="3">300%</option><option id="zoom-custom" value="custom" hidden>Custom zoom</option>
-    </select>
   </div>
   <div id="laser-controls" role="group" aria-label="Temporary laser">
-    <button id="laser" type="button" aria-pressed="false" title="Draw temporarily · Double-click and drag for a rectangle · Esc to turn off">✦ Laser</button>
-    <label for="laser-duration">Trail</label>
-    <input id="laser-duration" type="range" min="0.1" max="3" step="0.1" value="3" aria-label="Laser trail duration in seconds">
-    <output id="laser-duration-value" for="laser-duration">3 s</output>
+    <button id="laser" type="button" aria-pressed="false" aria-haspopup="dialog" aria-controls="laser-settings" aria-expanded="false" title="Draw temporarily · Hold for Trail settings · Double-click and drag for a rectangle · Esc to turn off">✦ Laser</button>
   </div>
   <button id="present" type="button" disabled aria-pressed="false" title="Full-screen slides with a laser pointer · Arrow keys or mouse wheel to navigate · Esc to exit">▶ Present</button>
   <button id="fullscreen" class="icon-button" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
-  <a id="download" href="#" download title="Download selected file">Download</a>
+  <button id="download" type="button" disabled title="Download selected file">Download</button>
+  <button id="bind" type="button" disabled aria-pressed="false" title="Assign a single-key shortcut to this document">Bind</button>
   <span id="status" role="status">Connecting…</span>
 </header>
 <main>
@@ -52,6 +44,12 @@
 <div id="pdf-drop-overlay" hidden><div><strong>Drop PDF files to open</strong><span>PDF only · files stay on this computer</span></div></div>
 <div id="pdf-open-notice" hidden role="alert"></div>
 <div id="library-notice" hidden role="status"><span id="library-message"></span><button id="undo-remove" type="button" hidden>Undo</button></div>
+<div id="bind-notice" hidden role="status" aria-live="polite"><span id="bind-message"></span></div>
+<div id="laser-settings" popover="manual" role="dialog" aria-label="Laser trail settings">
+  <label for="laser-duration">Trail</label>
+  <input id="laser-duration" type="range" min="0.1" max="3" step="0.1" value="1" aria-label="Laser trail duration in seconds">
+  <output id="laser-duration-value" for="laser-duration">1 s</output>
+</div>
 <dialog id="register">
   <form id="register-form">
     <h2>Open PDF by path</h2>

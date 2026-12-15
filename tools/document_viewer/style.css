@@ -9,7 +9,8 @@ button,select{cursor:pointer}button:disabled,input:disabled,select:disabled{opac
 #documents{max-width:28vw;min-width:190px}#page{width:55px;text-align:center}#total{min-width:25px}.divider{height:24px;border-left:1px solid #68808f;margin:0 3px}
 #zoom-controls{display:flex;align-items:center;gap:4px}#zoom-in,#zoom-out{width:36px;height:36px;padding:0;font-size:22px;line-height:1}
 #zoom-value{display:flex;align-items:center;gap:2px;background:#294b62;border:1px solid #79909e;border-radius:5px;padding-right:7px;height:36px}#zoom-percent{width:52px;height:34px;border:0;background:transparent;text-align:right;padding:5px 2px;appearance:textfield;-moz-appearance:textfield;outline:0}#zoom-percent::-webkit-inner-spin-button,#zoom-percent::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}#zoom-value:focus-within{outline:2px solid #b7e5ed;outline-offset:1px}
-a{color:#b7e5ed;text-decoration:none}a:hover{text-decoration:underline}#download{padding:4px;display:inline-flex;align-items:center;height:36px}
+a{color:#b7e5ed;text-decoration:none}a:hover{text-decoration:underline}
+#bind{min-width:52px}#bind[aria-pressed=true]{background:#17634d;border-color:#b7e5d5;box-shadow:0 0 0 1px #b7e5d5}
 #status{margin-left:auto;color:#b7e5d5;font-size:12px}#status[data-state=warning]{color:#ffd38a}#status[data-state=error]{color:#ffb5b5}
 /* A separate control belongs to each PDF page; it survives page rerenders. */
 .page-lock{position:absolute;top:12px;right:12px;z-index:30;display:flex;align-items:center;justify-content:center;width:38px;height:38px;padding:6px;border:1px solid #18334c30;border-radius:50%;background:#ffffffb8;color:#18334c;opacity:.38;transition:opacity .15s,background .15s;box-shadow:0 1px 4px #0002}
@@ -33,7 +34,7 @@ main>#viewerContainer,main>#image-view,main>#text-view,main>#html-view,main>#mes
 #viewerContainer{position:absolute;inset:0;overflow:auto}.pdfViewer{--page-border:none}
 /* Slide mode hides reader chrome and keeps the laser transparent to PDF controls. */
 body.presenting{background:#000}
-body.presenting header,body.presenting .page-lock,body.presenting #library-notice{display:none!important}
+body.presenting header,body.presenting .page-lock,body.presenting #library-notice,body.presenting #bind-notice{display:none!important}
 body.presenting main{inset:0;background:#000}
 body.presenting #viewerContainer{overflow:hidden;background:#000;touch-action:none;overscroll-behavior:none}
 body.presenting .pdfViewer,body.presenting .pdfViewer .spread{height:100%;padding:0;margin:0;display:flex;align-items:center;justify-content:center}
@@ -51,3 +52,9 @@ dialog{border:1px solid #79909e;border-radius:8px;background:#18334c;color:white
 form>label{display:block;margin:15px 0 6px}form>label>input{display:block;width:100%;margin-top:7px;padding:9px}.check{display:flex;align-items:center;gap:8px}.check input{width:auto;margin:0}
 form p{color:#c1d2dc;font-size:13px;line-height:1.5}.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}#register-error{color:#ffb5b5}
 @media(max-width:1100px){#status{flex-basis:100%;margin-left:0}#documents{max-width:45vw}}@media(max-width:700px){.divider{display:none}#documents{max-width:65vw}header{gap:6px}#download{margin-left:auto}}
+
+#bind-notice{position:fixed;left:18px;bottom:18px;z-index:410;max-width:min(620px,calc(100vw - 36px));padding:14px 18px;border:1px solid #79909e;border-radius:8px;background:#18334cf5;color:#e0e9ed;box-shadow:0 3px 18px #0005;pointer-events:none}
+
+#laser-settings{position:fixed;inset:auto;margin:0;padding:14px;border:1px solid #79909e;border-radius:8px;background:#18334c;color:#e0e9ed;box-shadow:0 3px 18px #0005}
+#laser-settings:popover-open{display:flex;align-items:center;gap:8px}
+#laser-settings label{font-size:12px;color:#c1d2dc}

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node tools/run_js_tests.mjs",
-    "test:browser": "node tools/document_viewer/tests/test_page_locks_browser.mjs && node tools/document_viewer/tests/test_open_pdf_browser.mjs && node tools/document_viewer/tests/test_demo_animation_browser.mjs"
+    "test:browser": "node tools/document_viewer/tests/test_page_locks_browser.mjs && node tools/document_viewer/tests/test_open_pdf_browser.mjs && node tools/document_viewer/tests/test_demo_animation_browser.mjs && node tools/document_viewer/tests/test_document_bindings_browser.mjs && node tools/document_viewer/tests/test_smart_navigation_browser.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"

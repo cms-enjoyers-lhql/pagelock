@@ -32,6 +32,8 @@ WHITE = HexColor("#FFFFFF")
 PALE_TEAL = HexColor("#DCEEE8")
 PALE_CORAL = HexColor("#F9E1D9")
 SLIDE = (960, 540)
+SLIDE_COUNT = 8
+ANIMATION_PAGE = 8
 PORTRAIT = (595.2756, 841.8898)
 FRAME_SIZE = (434, 201)
 FRAME_RECT = (456, 215, 890, 416)
@@ -144,35 +146,156 @@ def slide_base(document, number, section):
     document.line(52, 49, 908, 49)
     text(document, "A small space to try the reader", 52, 29, size=10, color=MUTED)
     document.setFont("Helvetica", 10)
-    document.drawRightString(908, 29, f"{number} / 4")
+    document.drawRightString(908, 29, f"{number} / {SLIDE_COUNT}")
 
 
-def make_slides(path):
-    base = BytesIO()
-    document = canvas_for(base, SLIDE, "A demonstration of laser, slide mode, page locks and four-frame animation")
-    slide_base(document, 1, "01  LASER")
-    label(document, "EXPLAIN AS YOU GO", 52, 434)
-    text(document, "Make a point.", 52, 371, 43, "Helvetica-Bold")
-    text(document, "Leave no trace.", 52, 320, 43, "Helvetica-Bold")
-    paragraph(document, "Select Laser once, then point or sketch on the page. Your marks fade when you stop drawing.",
-              52, 271, 395, size=17)
+def smart_back_icon(document, x, y, size=28, color=TEAL):
+    document.saveState()
+    document.translate(x, y)
+    document.scale(size / 24, size / 24)
+    document.setStrokeColor(color)
+    document.setLineWidth(1.8)
+    document.setLineCap(1)
+    document.setLineJoin(1)
+    document.line(4, 17, 20, 17)
+    document.line(4, 17, 8, 21)
+    document.line(4, 17, 8, 13)
+    document.line(4, 7, 20, 7)
+    document.line(20, 7, 16, 11)
+    document.line(20, 7, 16, 3)
+    document.restoreState()
+
+
+def draw_overview_slide(document):
+    slide_base(document, 1, "01  WELCOME")
+    label(document, "PDF VIEWER FOR SCIENTISTS", 52, 434)
+    text(document, "Work on", 52, 371, 43, "Helvetica-Bold")
+    text(document, "research papers", 52, 320, 43, "Helvetica-Bold")
+    paragraph(document, "Read papers and inspect supporting material. Smart Back returns to the page you left after a link or page-number jump.", 52, 271, 395, size=17)
+    round_box(document, 556, 153, 292, 282, fill=WHITE, stroke=LINE)
+    label(document, "YOUR PAPER", 582, 395)
+    lock_icon(document, 796, 386, size=27)
+    text(document, "A research question", 582, 335, 23, "Helvetica-Bold")
+    for y, width in [(300, 204), (280, 188), (260, 204), (240, 145)]:
+        document.setFillColor(LINE)
+        document.roundRect(582, y, width, 5, 2, fill=1, stroke=0)
+    document.setStrokeColor(CORAL)
+    document.setLineWidth(3)
+    document.line(580, 252, 737, 252)
+    document.setFillColor(CORAL)
+    document.circle(758, 252, 4, fill=1, stroke=0)
+    smart_back_icon(document, 582, 180, size=28)
+    text(document, "Smart return", 624, 189, 13, "Helvetica-Bold", TEAL)
+    text(document, "Review a paper and present its figures", 52, 115, 15, "Helvetica-Bold")
+    text(document, "The final slide contains a playable animation with four original frames.", 52, 91, 13, color=MUTED)
+    document.showPage()
+
+
+def draw_open_slide(document):
+    slide_base(document, 2, "02  OPEN A PDF")
+    label(document, "START WITH YOUR DOCUMENT", 52, 434)
+    text(document, "Open a PDF", 52, 371, 43, "Helvetica-Bold")
+    paragraph(document, "Use Open PDF or drag a PDF into the window. By path follows changes to the original file.", 52, 299, 395, size=17)
     round_box(document, 510, 167, 398, 268)
-    for x, y, caption in [(570, 252, "Point"), (706, 333, "Sketch"), (840, 252, "Explain")]:
-        document.setFillColor(PALE_TEAL)
-        document.circle(x, y, 24, fill=1, stroke=0)
+    label(document, "YOUR LIBRARY", 542, 395)
+    for y, title in [(339, "Demo slides"), (280, "Sample document")]:
+        round_box(document, 542, y-15, 334, 44, fill=PAPER, radius=6)
+        text(document, "PDF", 557, y, 11, "Helvetica-Bold", TEAL)
+        text(document, title, 607, y, 15, "Helvetica-Bold")
+    for x, width, caption in [(542, 43, "-"), (594, 91, "100%"), (694, 43, "+")]:
+        round_box(document, x, 202, width, 35, fill=PALE_TEAL, radius=6)
         document.setFillColor(TEAL)
-        document.circle(x, y, 7, fill=1, stroke=0)
-        document.setFillColor(MUTED)
+        document.setFont("Helvetica-Bold", 14)
+        document.drawCentredString(x+width/2, 214, caption)
+    text(document, "Zoom", 754, 214, 13, color=MUTED)
+    text(document, "Keep your place", 52, 126, 15, "Helvetica-Bold")
+    paragraph(document, "Each document remembers its page and zoom.", 52, 102, 386, size=13)
+    text(document, "Remove safely", 510, 126, 15, "Helvetica-Bold")
+    paragraph(document, "Remove hides the document from the library. The file stays on disk. Undo restores the entry.", 510, 102, 398, size=13, leading=18)
+    document.showPage()
+
+
+def draw_smart_back_slide(document):
+    slide_base(document, 5, "05  SMART BACK")
+    label(document, "TWO PAGES, ONE BUTTON", 52, 434)
+    text(document, "Smart return", 52, 371, 43, "Helvetica-Bold")
+    text(document, "to your paper", 52, 320, 43, "Helvetica-Bold")
+    paragraph(document, "Follow a link or type a page number. Smart Back swaps the source page and destination while you explore the paper.", 52, 271, 380, size=17)
+    text(document, "Use it for references, figures or an appendix.", 52, 181, 13, color=MUTED)
+    round_box(document, 510, 167, 398, 268)
+    label(document, "PAIR OF PAGES", 542, 395)
+    for x, page, caption in [(554, "5", "Start"), (762, "8", "Destination")]:
+        round_box(document, x, 290, 98, 79, fill=PAPER, radius=8)
+        document.setFont("Helvetica-Bold", 35)
+        document.setFillColor(INK)
+        document.drawCentredString(x+49, 321, page)
         document.setFont("Helvetica", 12)
-        document.drawCentredString(x, y-44, caption)
+        document.setFillColor(MUTED)
+        document.drawCentredString(x+49, 305, caption)
+    smart_back_icon(document, 692, 315, size=31)
+    text(document, "Ordinary browsing keeps the pair.", 542, 262, 13, color=MUTED)
+    round_box(document, 542, 193, 334, 42, fill=PALE_TEAL, radius=7)
+    text(document, "Try it: jump to slide 8", 564, 208, 15, "Helvetica-Bold", TEAL)
+    document.linkRect("Jump to the animation on slide 8", "animation", (542, 193, 876, 235), relative=0, thickness=0)
+    text(document, "Browse to another slide, then press Smart Back to return here.", 52, 126, 13, color=MUTED)
+    text(document, "Press it again to revisit slide 8. A new link or typed page replaces the pair.", 52, 102, 13, color=MUTED)
+    document.showPage()
+
+
+def draw_bind_slide(document):
+    slide_base(document, 6, "06  DOCUMENT KEYS")
+    label(document, "SWITCH DOCUMENTS FROM THE KEYBOARD", 52, 434)
+    text(document, "Bind a key", 52, 371, 43, "Helvetica-Bold")
+    text(document, "to a document", 52, 320, 43, "Helvetica-Bold")
+    paragraph(document, "Select a document. Click Bind, then press one letter, digit or symbol.", 52, 271, 380, size=17)
+    text(document, "Press the assigned key to switch documents.", 52, 181, 13, color=MUTED)
+    text(document, "Each file keeps its page and zoom.", 52, 159, 13, color=MUTED)
+    round_box(document, 510, 167, 398, 268)
+    label(document, "DOCUMENT SHORTCUTS", 542, 395)
+    for x, width, caption, fill in [(542, 120, "Download", PAPER), (674, 100, "Bind", PALE_TEAL)]:
+        round_box(document, x, 326, width, 38, fill=fill, radius=6)
+        text(document, caption, x+18, 339, 14, "Helvetica-Bold", TEAL)
+    for y, key, title in [(274, "1", "Demo slides"), (215, "2", "Sample document")]:
+        round_box(document, 542, y-10, 36, 36, fill=PALE_TEAL, radius=6)
+        text(document, key, 555, y+1, 16, "Helvetica-Bold", TEAL)
+        text(document, title, 598, y+1, 16)
+    text(document, "Esc cancels assignment. Backspace / Delete removes the shortcut.", 52, 126, 13, color=MUTED)
+    text(document, "Bindings stay in this browser. Fields and PDF forms keep normal typing.", 52, 102, 13, color=MUTED)
+    document.showPage()
+
+
+def draw_laser_slide(document):
+    slide_base(document, 3, "03  LASER")
+    label(document, "TWO LASER MODES", 52, 434)
+    text(document, "Explain with", 52, 371, 43, "Helvetica-Bold")
+    text(document, "a laser", 52, 320, 43, "Helvetica-Bold")
+    paragraph(document, "Select Laser once, then tap or sketch. Marks fade together after your last stroke.",
+              52, 271, 395, size=17)
+    text(document, "1 second by default", 52, 181, 15, "Helvetica-Bold")
+    text(document, "Hold Laser to reveal Trail settings.", 52, 159, 13, color=MUTED)
+    round_box(document, 510, 167, 398, 268)
+    label(document, "FREEHAND", 540, 397)
+    label(document, "RECTANGLE", 735, 397)
+    document.setStrokeColor(LINE)
+    document.setLineWidth(1)
+    document.line(709, 218, 709, 382)
     for color, width in [(PALE_CORAL, 11), (CORAL, 3)]:
         document.setStrokeColor(color)
         document.setLineWidth(width)
         path_line = document.beginPath()
-        path_line.moveTo(558, 295)
-        path_line.curveTo(615, 387, 663, 376, 709, 367)
-        path_line.curveTo(766, 356, 819, 367, 859, 298)
+        path_line.moveTo(541, 295)
+        path_line.curveTo(567, 374, 606, 366, 616, 322)
+        path_line.curveTo(626, 278, 650, 310, 677, 353)
         document.drawPath(path_line)
+        document.rect(758, 264, 104, 104, fill=0, stroke=1)
+    document.setFillColor(PALE_CORAL)
+    document.circle(560, 263, 9, fill=1, stroke=0)
+    document.setFillColor(CORAL)
+    document.circle(560, 263, 3, fill=1, stroke=0)
+    text(document, "Click or drag", 540, 206, 12, color=MUTED)
+    text(document, "Dot or freehand", 540, 188, 11, color=MUTED)
+    text(document, "Double-click", 735, 206, 12, color=MUTED)
+    text(document, "Hold and drag", 735, 188, 11, color=MUTED)
     for x, heading, body in [(52, "Tap for a dot", "A brief click makes a point."),
                               (341, "Draw a stroke", "Keep drawing to retain the sketch.")]:
         text(document, heading, x, 114, 15, "Helvetica-Bold")
@@ -183,24 +306,26 @@ def make_slides(path):
     text(document, "Do not double-click the Laser button.", 630, 65, 10, color=MUTED)
     document.showPage()
 
-    slide_base(document, 2, "02  PRESENT")
+
+def draw_present_slide(document):
+    slide_base(document, 4, "04  PRESENT")
     label(document, "GIVE THE PAGE ROOM", 52, 434)
-    text(document, "One idea", 52, 371, 43, "Helvetica-Bold")
-    text(document, "at a time.", 52, 320, 43, "Helvetica-Bold")
-    paragraph(document, "Choose Present for an uncluttered full-screen view with a laser pointer.",
+    text(document, "Present one", 52, 371, 43, "Helvetica-Bold")
+    text(document, "page at a time", 52, 320, 43, "Helvetica-Bold")
+    paragraph(document, "Choose Present for a full-screen page. The pointer becomes a laser while links and animation controls stay clickable.",
               52, 269, 340, size=17)
     round_box(document, 438, 199, 470, 236, fill=INK, radius=15)
     round_box(document, 456, 217, 434, 200, fill=WHITE, radius=5)
     label(document, "A CLEAR VIEW", 483, 380)
     text(document, "The page takes", 483, 330, 29, "Helvetica-Bold")
-    text(document, "the stage.", 483, 294, 29, "Helvetica-Bold")
+    text(document, "the stage", 483, 294, 29, "Helvetica-Bold")
     document.setStrokeColor(CORAL)
     document.setLineWidth(3)
     document.line(482, 274, 693, 274)
     document.setFillColor(CORAL)
     document.circle(827, 248, 4, fill=1, stroke=0)
     for x, number, heading, body in [(52, "1", "Enter", "Select Present."),
-                                    (341, "2", "Move", "Use arrow keys or the wheel."),
+                                    (341, "2", "Move", "Arrow keys or three wheel signals per page."),
                                     (630, "3", "Return", "Press Escape to keep reading.")]:
         round_box(document, x, 117, 28, 28, fill=PALE_TEAL, radius=14)
         text(document, number, x+10, 126, 12, "Helvetica-Bold", TEAL)
@@ -208,16 +333,18 @@ def make_slides(path):
         text(document, body, x, 91, 12, color=MUTED)
     document.showPage()
 
-    slide_base(document, 3, "03  PAGE LOCKS")
+
+def draw_lock_slide(document):
+    slide_base(document, 7, "07  PAGE LOCKS")
     label(document, "KEEP THE REVIEW DECISION", 52, 434)
-    text(document, "Mark a page", 52, 371, 43, "Helvetica-Bold")
-    text(document, "as approved.", 52, 320, 43, "Helvetica-Bold")
+    text(document, "Lock a page", 52, 371, 43, "Helvetica-Bold")
+    text(document, "after review", 52, 320, 43, "Helvetica-Bold")
     paragraph(document, "Use the upper-right lock on this page. A closed lock marks an approved page: agents must not edit it. Click again to unlock before making changes.",
               52, 268, 385, size=16)
     round_box(document, 556, 153, 292, 282, fill=WHITE, stroke=LINE)
     label(document, "A REVIEWED PAGE", 582, 395)
     lock_icon(document, 796, 386, size=27)
-    text(document, "Ready to keep.", 582, 335, 25, "Helvetica-Bold")
+    text(document, "Ready to keep", 582, 335, 25, "Helvetica-Bold")
     for y, width in [(300, 204), (280, 188), (260, 204), (240, 145)]:
         document.setFillColor(LINE)
         document.roundRect(582, y, width, 5, 2, fill=1, stroke=0)
@@ -228,17 +355,30 @@ def make_slides(path):
          52, 115, 13, color=MUTED)
     text(document, "Page controls are hidden in Present mode.", 52, 91, 13, color=MUTED)
     document.showPage()
-    slide_base(document, 4, "04  ANIMATION")
+
+
+def draw_animation_slide(document):
+    slide_base(document, 8, "08  ANIMATION")
+    document.bookmarkPage("animation")
     label(document, "FOUR FRAMES, ONE SIMPLE LOOP", 52, 434)
-    text(document, "See the next", 52, 371, 40, "Helvetica-Bold")
-    text(document, "position.", 52, 321, 40, "Helvetica-Bold")
-    paragraph(document, "Click Play / Pause to run or stop. Use Back and Next to step through four positions.",
+    text(document, "Play animation", 52, 371, 40, "Helvetica-Bold")
+    text(document, "inside the PDF", 52, 321, 40, "Helvetica-Bold")
+    paragraph(document, "Click Play / Pause to run or stop. Use the frame controls to step through four positions.",
               52, 270, 340, size=17)
     round_box(document, 438, 197, 470, 236, fill=WHITE, stroke=LINE)
     text(document, "The GIF source shows the same four positions.", 52, 132, 13, color=MUTED)
     text(document, "Here the controls animate native PDF frames, not an attached GIF.", 52, 108, 13, color=MUTED)
-    text(document, "This bundled demo uses local PDF scripting; no external files are loaded.", 52, 84, 11, color=MUTED)
+    text(document, "Use the link on slide 5 to try Smart Back here. The animation uses local PDF scripting.", 52, 84, 11, color=MUTED)
     document.showPage()
+
+
+def make_slides(path):
+    base = BytesIO()
+    document = canvas_for(base, SLIDE, "A guide to opening PDFs, Smart Back, document shortcuts, laser, page locks and native animation")
+    for draw in (draw_overview_slide, draw_open_slide, draw_laser_slide,
+                 draw_present_slide, draw_smart_back_slide, draw_bind_slide,
+                 draw_lock_slide, draw_animation_slide):
+        draw(document)
     document.save()
     add_animation(base.getvalue(), path)
 
@@ -293,7 +433,7 @@ def add_animation(base_pdf, path):
     writer = PdfWriter()
     writer.clone_document_from_reader(source)
     writer.add_metadata(dict(source.metadata))
-    page = writer.pages[3]
+    page = writer.pages[ANIMATION_PAGE-1]
     fields = ArrayObject()
     page[NameObject("/Annots")] = ArrayObject()
 
@@ -456,7 +596,7 @@ def main(argv=None):
     make_slides(options.output/"demo-slides.pdf")
     make_document(options.output/"sample-document.pdf")
     make_gif(options.output/"demo-animation.gif")
-    print("Built demo-slides.pdf (4 pages), sample-document.pdf (2 pages) and demo-animation.gif (4 frames)")
+    print("Built demo-slides.pdf (8 pages), sample-document.pdf (2 pages) and demo-animation.gif (4 frames)")
 
 
 if __name__ == "__main__":

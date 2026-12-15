@@ -36,12 +36,15 @@ class ExampleTests(unittest.TestCase):
 
     def test_native_frames_and_controls_have_matching_canonical_widget_fields(self):
         reader = self.read('demo-slides.pdf'); self.addCleanup(reader.close)
-        self.assertEqual(len(reader.pages), 4)
+        self.assertEqual(self.builder.SLIDE_COUNT, 8)
+        self.assertEqual(self.builder.ANIMATION_PAGE, 8)
+        self.assertEqual(len(reader.pages), self.builder.SLIDE_COUNT)
         fields = reader.get_fields()
         expected = {'anm0', *(f'0.{index}' for index in range(4)), *self.builder.CONTROL_ACTIONS}
         self.assertEqual(set(fields), expected)
-        page = reader.pages[3]
-        widgets = {str(ref.get_object()['/T']): ref for ref in page['/Annots']}
+        page = reader.pages[self.builder.ANIMATION_PAGE - 1]
+        widgets = {str(ref.get_object()['/T']): ref for ref in page['/Annots']
+                   if ref.get_object().get('/Subtype') == '/Widget'}
         canonical = {str(ref.get_object()['/T']): ref for ref in reader.root_object['/AcroForm']['/Fields']}
         self.assertEqual(set(widgets), expected)
         for name, reference in widgets.items():
@@ -67,7 +70,7 @@ class ExampleTests(unittest.TestCase):
         expected = [self.builder.ANIMATION_SCRIPT, *self.builder.CONTROL_ACTIONS.values(), 'plShow(plFrame);', 'plStop();']
         self.assertCountEqual(scripts, expected)
         self.assertEqual(reader.root_object['/Names']['/JavaScript']['/Names'][0], 'PageLockDemo')
-        self.assertEqual(reader.pages[3]['/AA']['/C']['/JS'], 'plStop();')
+        self.assertEqual(reader.pages[self.builder.ANIMATION_PAGE - 1]['/AA']['/C']['/JS'], 'plStop();')
         self.assertIn('app.setInterval("plAdvance();", 500)', self.builder.ANIMATION_SCRIPT)
         self.assertIn('app.clearInterval(plTimer)', self.builder.ANIMATION_SCRIPT)
 
@@ -85,19 +88,67 @@ class ExampleTests(unittest.TestCase):
                 hashes.add(hashlib.sha256(frame.tobytes()).digest()); frame.close()
             self.assertEqual(len(hashes), 4)
 
-    def test_precise_rectangle_and_page_lock_instructions_are_visible_text(self):
+    def test_essential_feature_instructions_are_on_their_own_slides(self):
         reader = self.read('demo-slides.pdf'); self.addCleanup(reader.close)
-        first = ' '.join(reader.pages[0].extract_text().split())
-        third = ' '.join(reader.pages[2].extract_text().split())
-        for phrase in ('Select Laser once', 'Double-click ON THE PAGE.',
-                       'HOLD the second press and drag.', 'Do not double-click the Laser button.'):
-            self.assertIn(phrase, first)
-        for phrase in ('upper-right lock', 'agents must not edit', 'Click again to unlock',
-                       'persist outside the PDF', 'hidden in Present mode'):
-            self.assertIn(phrase, third)
+        content = [' '.join(page.extract_text().lower().split()) for page in reader.pages]
+        self.assertEqual(len(content), 8)
+        laser, smart_back, bindings, locks = (content[index - 1] for index in (3, 5, 6, 7))
+        self.assertIn('laser', laser)
+        self.assertRegex(laser, r'double.click.*page')
+        self.assertRegex(laser, r'hold.*second.*press.*drag')
+        self.assertIn('trail', laser)
+        self.assertRegex(laser, r'\b(?:1(?:\.0)?\s*(?:second|s)|one second)\b')
+        self.assertIn('smart back', smart_back)
+        self.assertRegex(smart_back, r'\b(?:hyper)?links?\b')
+        self.assertRegex(smart_back, r'\btyp(?:e|ed|ing)\b')
+        self.assertIn('page', smart_back)
+        self.assertRegex(smart_back, r'\b(?:pair|between|two)\b')
+        self.assertRegex(smart_back, r'\b(?:brows\w*|scroll\w*|nearby|previous|next)\b')
+        self.assertRegex(smart_back, r'\b(?:keep\w*|preserv\w*|unchanged|stay\w*)\b|does not (?:replac|chang|overwrit|reset)\w*')
+        self.assertIn('bind', bindings)
+        self.assertRegex(bindings, r'\b(?:one|single|a) (?:keyboard )?key\b|\bone letter, digit or symbol\b')
+        self.assertRegex(bindings, r'\besc(?:ape)?\b')
+        self.assertIn('backspace', bindings)
+        self.assertRegex(locks, r'upper.right lock')
+        self.assertRegex(locks, r'agents?.*must not (?:edit|change)|do not edit|cannot edit')
+        self.assertIn('unlock', locks)
+        self.assertRegex(locks, r'(?:outside|separat\w*).*pdf')
+        self.assertRegex(locks, r'persist|sav\w*|keep|surviv\w*')
+
+    def test_smart_back_practice_has_a_real_internal_link_to_animation_page(self):
+        reader = self.read('demo-slides.pdf'); self.addCleanup(reader.close)
+        targets = []
+        for reference in reader.pages[4].get('/Annots', []):
+            annotation = reference.get_object()
+            if annotation.get('/Subtype') != '/Link':
+                continue
+            self.assertNotIn('/URI', annotation)
+            destination = annotation.get('/Dest')
+            if destination is None:
+                action = annotation.get('/A', {})
+                if hasattr(action, 'get_object'):
+                    action = action.get_object()
+                if action.get('/S') != '/GoTo':
+                    continue
+                destination = action.get('/D')
+            if hasattr(destination, 'get_object'):
+                destination = destination.get_object()
+            rectangle = annotation.get('/Rect', [])
+            self.assertEqual(len(rectangle), 4)
+            self.assertGreater(float(rectangle[2]), float(rectangle[0]))
+            self.assertGreater(float(rectangle[3]), float(rectangle[1]))
+            if isinstance(destination, str):
+                named = reader.named_destinations.get(destination)
+                if named is not None:
+                    targets.append(reader.get_destination_page_number(named))
+            elif isinstance(destination, list) and destination:
+                for index, page in enumerate(reader.pages):
+                    if destination[0] == page.indirect_reference:
+                        targets.append(index)
+        self.assertIn(7, targets, 'Slide 5 must offer a clickable internal destination on animation slide 8')
 
     def test_neutral_fixed_pdf_metadata_and_script_free_reading_document(self):
-        for name, pages in [('demo-slides.pdf', 4), ('sample-document.pdf', 2)]:
+        for name, pages in [('demo-slides.pdf', 8), ('sample-document.pdf', 2)]:
             reader = self.read(name)
             self.assertEqual(len(reader.pages), pages)
             for key in ('/Author', '/Creator', '/Producer', '/Title'):

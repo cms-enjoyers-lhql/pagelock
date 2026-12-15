@@ -397,7 +397,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     if document.kind == "html" or snapshot.mime == "image/svg+xml":
                         headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'"
                     self._send(200, snapshot.data, snapshot.mime, headers=headers)
-            elif path in {"/", "/index.html", "/app.mjs", "/animation_frames.mjs", "/animation_hold.mjs", "/file_open.mjs", "/document_list.mjs", "/page_locks.mjs", "/style.css"}:
+            elif path in {"/", "/index.html", "/app.mjs", "/animation_frames.mjs", "/animation_hold.mjs", "/file_open.mjs", "/document_list.mjs", "/page_locks.mjs", "/document_bindings.mjs", "/smart_navigation.mjs", "/style.css"}:
                 name = "index.html" if path == "/" else path[1:]
                 self._static(self.application.static_dir / name, self.application.static_dir)
             elif path.startswith("/pdfjs/"):

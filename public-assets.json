@@ -1,8 +1,8 @@
 {
   "version": 1,
   "files": {
-    "examples/demo-slides.pdf": "270c2b457e087ad4490f8203243404817a3acc9bdbe18ed33352525ebf3d97ae",
-    "tools/document_viewer/examples/demo-slides.pdf": "270c2b457e087ad4490f8203243404817a3acc9bdbe18ed33352525ebf3d97ae",
+    "examples/demo-slides.pdf": "721e7701e821ded2a4c460eebfb506d27b176822bc3a6ccb22caa8f40bd400bd",
+    "tools/document_viewer/examples/demo-slides.pdf": "721e7701e821ded2a4c460eebfb506d27b176822bc3a6ccb22caa8f40bd400bd",
     "examples/sample-document.pdf": "c228509ba08509141bd8db08a357df4f0721475658accc5ff65418dc122a4cba",
     "tools/document_viewer/examples/sample-document.pdf": "c228509ba08509141bd8db08a357df4f0721475658accc5ff65418dc122a4cba",
     "examples/demo-animation.gif": "092209912f4327090118bc0764ba3bbaaffac0621aca0acd030d07ad1f8cfe07"

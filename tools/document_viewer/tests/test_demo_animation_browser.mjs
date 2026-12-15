@@ -49,7 +49,7 @@ try {
   page.on('console',message=>{if(message.type()==='error')report.consoleErrors.push(message.text());});
   const base=`http://127.0.0.1:${port}`;
   const ready=number=>page.waitForFunction(number=>document.getElementById('documents').value==='demo-slides'&&
-    document.getElementById('total').textContent==='/ 4'&&document.getElementById('page').value===String(number)&&
+    document.getElementById('total').textContent==='/ 8'&&document.getElementById('page').value===String(number)&&
     !document.getElementById('viewerContainer').hidden&&document.querySelector(`.page[data-page-number="${number}"] canvas`),number);
   const lock=number=>page.locator(`.page[data-page-number="${number}"] .page-lock`);
   const lockState=(number,locked)=>page.waitForFunction(({number,locked})=>{
@@ -61,6 +61,16 @@ try {
   assert.equal(catalog.documents.find(document=>document.id==='demo-slides').pdf_scripting,true);
   assert.equal(catalog.documents.find(document=>document.id==='sample-document').pdf_scripting,false);
   check('Fresh catalog trusts only the packaged demo and starts on its first slide');
+
+  assert.equal(await page.locator('#laser-settings').isVisible(),false);
+  assert.equal(await page.locator('#laser-duration').inputValue(),'1');
+  const laserButton=await page.locator('#laser').boundingBox();
+  await page.mouse.move(laserButton.x+laserButton.width/2,laserButton.y+laserButton.height/2);
+  await page.mouse.down();await page.waitForTimeout(650);await page.mouse.up();
+  await page.locator('#laser-settings').waitFor({state:'visible'});
+  assert.equal(await page.locator('#laser').getAttribute('aria-pressed'),'false');
+  await page.mouse.click(10,830);await page.locator('#laser-settings').waitFor({state:'hidden'});
+  check('Trail defaults to one second and stays hidden until a long press on Laser');
 
   await page.locator('#laser').click();
   const box=await page.locator('.page[data-page-number="1"]').boundingBox();
@@ -84,17 +94,41 @@ try {
   await page.locator('#laser').click();await page.reload();await ready(1);await lockState(1,true);
   check('Page-lock click works through the laser and persists after reload without navigation');
 
-  await page.locator('#page').fill('4');await page.locator('#page').press('Tab');await ready(4);
-  await page.locator('.page[data-page-number="4"] .animation-control').first().waitFor({state:'attached'});
+  await page.locator('#bind').click();await page.keyboard.press('1');
+  await page.waitForFunction(()=>document.getElementById('bind').dataset.binding==='1');
+  await page.locator('#documents').selectOption('sample-document');
+  await page.waitForFunction(()=>document.getElementById('documents').value==='sample-document'&&document.getElementById('total').textContent==='/ 2');
+  await page.locator('#bind').click();await page.keyboard.press('2');
+  await page.waitForFunction(()=>document.getElementById('bind').dataset.binding==='2');
+  await page.keyboard.press('1');await ready(1);
+  await page.keyboard.press('2');
+  await page.waitForFunction(()=>document.getElementById('documents').value==='sample-document'&&document.getElementById('total').textContent==='/ 2');
+  await page.keyboard.press('1');await ready(1);
+  check('Bind assigns demo to 1 and reading sample to 2; both keys open the expected document');
+
+  await page.locator('#page').fill('5');await page.locator('#page').press('Enter');await ready(5);
+  const jumpId=await page.evaluate(async()=>{
+    const document=await pdfjsLib.getDocument({data:new Uint8Array(await(await fetch('/document?doc=demo-slides')).arrayBuffer())}).promise;
+    try{return (await(await document.getPage(5)).getAnnotations()).find(annotation=>annotation.subtype==='Link'&&annotation.dest)?.id;}
+    finally{await document.destroy();}
+  });
+  assert.ok(jumpId,'Smart Back slide has a real internal PDF link');
+  await page.locator(`.page[data-page-number="5"] [data-annotation-id="${jumpId}"] a`).click();await ready(8);
+  await page.locator('#previous').click();await ready(7);
+  await page.locator('#back').click();await ready(5);
+  await page.locator('#back').click();await ready(8);
+  check('Slide 5 links natively to 8; browsing to 7 preserves repeated Smart Back 5/8 swaps');
+
+  await page.locator('.page[data-page-number="8"] .animation-control').first().waitFor({state:'attached'});
   const annotations=await page.evaluate(async()=>{
     const document=await pdfjsLib.getDocument({data:new Uint8Array(await(await fetch('/document?doc=demo-slides')).arrayBuffer())}).promise;
-    try{return (await(await document.getPage(4)).getAnnotations()).map(({id,fieldName})=>({id,name:fieldName}));}
+    try{return (await(await document.getPage(8)).getAnnotations()).map(({id,fieldName})=>({id,name:fieldName}));}
     finally{await document.destroy();}
   });
   const controller=annotations.find(({name})=>/^anm\d+$/.test(name));assert.ok(controller,'Animation controller is present');
   const family=controller.name.slice(3),frames=annotations.filter(({name})=>new RegExp(`^${family}\\.\\d+$`).test(name)).sort((a,b)=>Number(a.name.split('.')[1])-Number(b.name.split('.')[1]));
   assert.equal(frames.length,4,'The bundled example must have four genuine PDF appearance frames');
-  const prefix='.page[data-page-number="4"]',widget=id=>page.locator(`${prefix} [data-annotation-id="${id}"]`);
+  const prefix='.page[data-page-number="8"]',widget=id=>page.locator(`${prefix} [data-annotation-id="${id}"]`);
   const id=name=>annotations.find(annotation=>annotation.name===`${family}.${name}`)?.id;
   await widget(frames[0].id).waitFor({state:'visible'});
   const visible=()=>page.evaluate(({prefix,ids})=>ids.filter(id=>{
@@ -143,7 +177,7 @@ try {
   assert.equal(await page.locator('.page-lock:visible').count(),0);
   await playback('present',true);await click('EndLeft');await expectFrame(0);await click('StepRight');await expectFrame(1);
   await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.body.classList.contains('presenting'));
-  assert.equal(await page.locator('#page').inputValue(),'4');
+  assert.equal(await page.locator('#page').inputValue(),'8');
   check('Entering Present keeps active playback running; native controls remain clickable');
 
   const imported=await page.evaluate(async bytes=>{

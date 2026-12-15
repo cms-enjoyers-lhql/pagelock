@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "presenter"
-version = "0.1.0"
-description = "Presenter: local PDF reader with temporary laser drawings, slide mode and bounded animation memory"
+version = "1.0.0"
+description = "PageLock: a local PDF viewer for research papers with smart return navigation, temporary laser drawings and page locks"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["pypdf>=6,<7"]
